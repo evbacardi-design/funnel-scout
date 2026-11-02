@@ -1,0 +1,22 @@
+[Unit]
+Description=Scout — разведчик воронок (агент + панель)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Общий потолок памяти агента и отдельных заходов (deploy/scout.slice): без него сервер зависал в свопе
+Slice=scout.slice
+User=scout
+WorkingDirectory=/opt/scout
+Environment=SCOUT_SERVER=1
+Environment=PYTHONIOENCODING=utf-8
+Environment=HF_HUB_DISABLE_SYMLINKS_WARNING=1
+Environment=WHISPER_THREADS=3
+ExecStart=/opt/scout/.venv/bin/python -m scout ui
+Restart=always
+RestartSec=10
+# Chrome на эфире + расшифровка — даём время корректно закрыться
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

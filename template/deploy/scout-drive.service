@@ -1,0 +1,13 @@
+[Unit]
+Description=Scout — видео эфиров с Google Диска для плеера панели (только чтение, только localhost)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=scout
+ExecStart=/usr/bin/rclone serve http gdrive:Scout --addr 127.0.0.1:8790 --read-only --dir-cache-time 10m --vfs-cache-mode off
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

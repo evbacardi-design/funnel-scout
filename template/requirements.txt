@@ -1,0 +1,7 @@
+playwright>=1.48
+python-dotenv>=1.0
+flask>=3.0
+telethon>=1.36
+yt-dlp>=2025.1
+imageio-ffmpeg>=0.5
+faster-whisper>=1.1
