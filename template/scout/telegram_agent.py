@@ -40,7 +40,7 @@ SESSION = TELEGRAM_DIR / "agent"  # → agent.session
 TRACKED = TELEGRAM_DIR / "tracked.json"  # id бота → папка расследования
 def _foreign(msg) -> bool:
     """Пост переслан из чужого канала (гостевая колонка автора у крупного банка с «Подписаться на крупного банка секреты»):
-    его ссылки ведут не в воронку — не собираем (школа-P/школа-O 27.10)."""
+    его ссылки ведут не в воронку — не собираем (школа-P/школа-O)."""
     fwd = getattr(msg, "fwd_from", None)
     if not fwd:
         return False
@@ -393,7 +393,7 @@ class TelegramAgent:
             else:
                 history = await self.client.get_messages(chat, limit=limit)
             # Канал под запуск (виден его первый пост) — весь; основной канал автора — только последние 7 дней:
-            # старые посты к запуску не относятся (школа-T, 26.10)
+            # старые посты к запуску не относятся (школа-T)
             if history and not from_id and min(m.id for m in history) > 5:
                 week = datetime.now(timezone.utc) - timedelta(days=7)
                 history = [m for m in history if m.date and m.date >= week]

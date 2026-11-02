@@ -164,8 +164,8 @@ async def open_lazy_form(page: Page) -> bool:
 
 
 # Ссылки «к боту» через сайт школы (не прямые t.me): …/bot, …/tg, …/telegram, GetCourse /opentelegram/…
-# Последний кусок адреса — «bot» как слово: /bot, /bot_promo, /kripta-bot, /tgbot (школа-F 27.10: кнопки-
-# картинки без текста ведут на school.example/bot_promo; школа-S 28.10 — /tlgrm (class tg-btn); рядом bot_max и vkbot_… — их отсекает OTHER_MESSENGER)
+# Последний кусок адреса — «bot» как слово: /bot, /bot_promo, /kripta-bot, /tgbot (школа-F: кнопки-
+# картинки без текста ведут на school.example/bot_promo; школа-S — /tlgrm (class tg-btn); рядом bot_max и vkbot_… — их отсекает OTHER_MESSENGER)
 BOT_HOP = re.compile(r"/(?:[\w-]*[_-])?(bot|tgbot|tg|tlg|tlgrm|tgrm|tgram|telegram|telegram_bot|tg_bot)(?:[_-][\w-]*)?/?(\?|#|$)|/opentelegram/", re.I)
 BOT_TEXT = re.compile(r"подключ\w*\s+бот|перейти\s+в\s+(бот|telegram|телеграм)|в\s+телеграм|telegram", re.I)
 OTHER_MESSENGER = re.compile(r"bot_max|max\.ru|/max\b|vkbot|vk\.(com|me)|whatsapp|wa\.me|viber", re.I)
@@ -363,7 +363,7 @@ async def _fill(page: Page | Frame, form: Locator, persona: Persona) -> dict:
             value = persona.data["name"]
         elif t in ("text", "url", "number", "") or f["tag"] == "textarea":
             # Незнакомое поле («Компания», «Сайт компании», «Город»…) — правдоподобный случайный ответ,
-            # иначе обязательное поле роняет заявку (школа-K 27.10). Ответ пишется в persona.json
+            # иначе обязательное поле роняет заявку (школа-K). Ответ пишется в persona.json
             opts = next((v for k, v in EXTRA_ANSWERS if re.search(k, key, re.I)), None)
             if opts is None and t == "number":
                 opts = ["3", "5", "10"]
@@ -429,7 +429,7 @@ async def _submit_once(url: str, inv: Investigation, persona: Persona, name: str
             result["frame"] = frame.url  # форма во фрейме — например, виджет GetCourse
 
         await _reveal(page, form, frame)
-        # Форма так и не показалась — её попап ничем на странице не открывается (школа-F 27.10: две формы,
+        # Форма так и не показалась — её попап ничем на странице не открывается (школа-F: две формы,
         # «Занять место» открывает #popup, а выбранная лежала в #popup:embedcode1 без кнопки). Берём следующую
         for alt_frame, alt_form, _, alt_label in ranked[skip + 1:]:
             el = await frame.frame_element() if frame != page.main_frame else form

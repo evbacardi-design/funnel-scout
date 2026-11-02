@@ -641,7 +641,7 @@ def _upload_image(bid: str, png: bytes, parent: str, x: float, y: float, w: floa
     except RuntimeError as e:
         if " 403 " not in str(e):
             raise
-    # Защита Miro отбивает именно эти байты (школа-C 26.10) — пробуем JPEG, иначе карточка-заглушка вместо картинки
+    # Защита Miro отбивает именно эти байты (школа-C) — пробуем JPEG, иначе карточка-заглушка вместо картинки
     from .transcribe import _ffmpeg
     jpg = subprocess.run([_ffmpeg(), "-loglevel", "error", "-i", "-", "-q:v", "3", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
                          input=png, capture_output=True).stdout

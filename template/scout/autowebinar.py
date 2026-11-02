@@ -54,7 +54,7 @@ _tasks: set[asyncio.Task] = set()
 VIDEO_HOSTING = re.compile(r"youtube\.com|youtu\.be|rutube\.ru|vimeo\.com|vk\.com/video|vkvideo\.ru|dzen\.ru/video", re.I)
 LIVE_WORDS = re.compile(r"эфир|трансляц|прям(ой|ая|ую)|вебинар|\blive\b|начинаем|стартуем|мы в эфире|подключайтесь", re.I)
 # Трекер GetCourse /g/<id>/<hash>?u=/marathon_day2_19 — сам адрес ни о чём не говорит, а подписи кнопок бывают
-# любые («👉 Бегу смотреть», «Зайти и забрать схему»: школа-S 30.10 — день 2 так и не встал в расписание).
+# любые («👉 Бегу смотреть», «Зайти и забрать схему»: школа-S — день 2 так и не встал в расписание).
 # Смотрим, куда ведёт трекер: страница дня марафона / входа на эфир + в сообщении зовут в эфир/комнату
 GC_TRACKER = re.compile(r"/g/\d+/\w+")
 ROOM_PAGE = re.compile(r"day_?\d|_checkin|webinar|efir|stream|translation|/live\b|/room\b|_web(?:_|\b)|/web/|enter_?\d",
@@ -96,7 +96,7 @@ def parse_start(text: str, now: datetime | None = None) -> datetime | None:
     """Время начала эфира из текста сообщения. Время сервера — московское, как в сообщениях школ."""
     now = now or datetime.now()
     t = text.lower()
-    no_dates = re.sub(r"\b\d{1,2}\.\d{1,2}\.\d{2,4}\b", " ", t)  # 23.10.26 — дата, не время
+    no_dates = re.sub(r"\b\d{1,2}\.\d{1,2}\.\d{2,4}\b", " ", t)  # 01.02.26 — дата, не время
     raw = re.findall(r"\b(\d{1,2}):(\d{2})\b", no_dates)
     raw += re.findall(r"\b(\d{1,2})\.(\d{2})\s*(?:мск|по\s*мск|по\s*москв)", no_dates)  # «13.00 мск»
     times = [(int(h), int(m)) for h, m in raw if int(h) < 24 and int(m) < 60]
@@ -182,8 +182,8 @@ def schedule(inv: Investigation, url: str, context: str = "", source: str = "",
     reg = registered_slot(inv, sent)
     if not start and reg:
         start = reg
-    # «Мы уже в эфире, а вы где?» каждые 20 минут без времени (школа-M 28.10) — агент уже в комнате этой воронки
-    # Только живая комната: зависшая (школа-L 30.10 — вход повис в 16:02) не должна глушить ссылки на эфир в 19:00
+    # «Мы уже в эфире, а вы где?» каждые 20 минут без времени (школа-M) — агент уже в комнате этой воронки
+    # Только живая комната: зависшая (школа-L — вход повис в 16:02) не должна глушить ссылки на эфир в 19:00
     if not start and (busy := next((i for i in items if i["inv"] == inv.path.name
                                     and i["status"] in ("recording", "external") and _alive(i)), None)):
         log.info("Агент уже на эфире %s — ссылку без времени %s не ставлю", busy["url"], url)

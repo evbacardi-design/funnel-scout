@@ -96,7 +96,7 @@ FINISHED = re.compile(r'"state"\s*:\s*"(finished|ended|closed|archive)"', re.I)
 def video_key(url: str) -> str:
     """Один и тот же ролик по разным адресам (метки, токены, разные сервера CDN) — один ключ.
     Автовебинар каждый день крутит тот же файл: по ключу узнаём, что это видео у нас уже есть.
-    Скрипт плеера и blob: — не видео, ключа нет (школа-S 30.10: общий player.kinescope.io/…/iframe.player.js у дня 1
+    Скрипт плеера и blob: — не видео, ключа нет (школа-S: общий player.kinescope.io/…/iframe.player.js у дня 1
     и дня 2 — агент счёл день 2 повтором и ушёл)."""
     if NOT_VIDEO.search(url):
         return ""
@@ -122,7 +122,7 @@ def video_key(url: str) -> str:
     u = urlparse(url)
     # Последний кусок пути — плейлист качества (playlist.m3u8, 480p.mp4_chunk.m3u8, manifest.mpd) — не важен
     path = re.sub(r"/[^/]*\.(m3u8|mpd)$", "", u.path)
-    # Номер сервера CDN: x3/x4.play.bizon365.io (школа-T 25 и 26.10 — один ролик), stream2., cdn5., s12.…
+    # Номер сервера CDN: x3/x4.play.bizon365.io (школа-T 25 и — один ролик), stream2., cdn5., s12.…
     host = re.sub(r"^((www|stream|cdn|edge)\d*|[a-z]{1,3}\d+)\.", "", u.hostname or "")
     return f"{host}{path}"
 
@@ -244,7 +244,7 @@ class Recorder:
         return await proc.wait()
 
     async def _ffmpeg_live(self, url: str, room_url: str, origin: str, ua: str, logf):
-        """Живой поток пишем кусками: соединение с CDN виснет (школа-P 26.10: 23 мин тишины) — переподключаемся
+        """Живой поток пишем кусками: соединение с CDN виснет (школа-P: 23 мин тишины) — переподключаемся
         в новый кусок, в конце склеиваем всё в video.mp4. Уже начатое видео не затираем."""
         hdr = f"Referer: {room_url}\r\nOrigin: {origin}\r\nUser-Agent: {ua}\r\n"
         opts = ["-rw_timeout", "20000000"]
@@ -325,7 +325,7 @@ class Recorder:
         if re.search(r"\.m3u8|\.mpd|mpegurl|getcourse|/fileservice/", url, re.I):
             ytdlp.append("--force-generic-extractor")  # «умный» экстрактор GetCourse ломается на их потоках (HTTP 500)
         self.state["download"] = "идёт"
-        if self.state["status"] == "waiting":  # поток пошёл — эфир идёт, даже если комната молчит (Bizon: школа-A 29.10)
+        if self.state["status"] == "waiting":  # поток пошёл — эфир идёт, даже если комната молчит (Bizon: школа-A)
             self.state["status"] = "live"
         self.save()
         self.inv.log_event("webinar", "download", "Начал скачивать видео эфира")
@@ -354,7 +354,7 @@ class Recorder:
         self.save()
 
     async def _preview(self, v) -> bool:
-        """Короткий ролик-файл до начала трансляции (школа-L 29.10: заставка GetCourse 20 мин в комнате за 15 мин до эфира —
+        """Короткий ролик-файл до начала трансляции (школа-L: заставка GetCourse 20 мин в комнате за 15 мин до эфира —
         агент скачал её, решил «эфир закончился» и ушёл до начала). Откладываем в preview_N.mp4 и ждём настоящий поток."""
         from .transcribe import _duration
         if self.state["live_seen"] or self.state.get("preview_restored"):
@@ -447,7 +447,7 @@ class Recorder:
             return False
         if self.state.get("left_to") == url:
             return True
-        # Страница входа на эфир с формой («Перейти на эфир», школа-M 28.10) — это не «после эфира»: её проходит чекин
+        # Страница входа на эфир с формой («Перейти на эфир», школа-M) — это не «после эфира»: её проходит чекин
         from .form import _rank_forms
         try:
             if await _rank_forms(page):
@@ -498,7 +498,7 @@ class Recorder:
         elif not (res and res.get("ok")):
             self.status("checkin")
             try:
-                # Предел: вход на эфир школа-L 30.10 повис на 5 часов и держал место в очереди комнат
+                # Предел: вход на эфир школа-L повис на 5 часов и держал место в очереди комнат
                 res = await asyncio.wait_for(submit_form(self.entry_url, self.inv, persona, name=f"{self.rel}/checkin"),
                                              CHECKIN_MAX)
             except Exception as e:
@@ -579,7 +579,7 @@ class Recorder:
             tick = [time.time()]
 
             async def watchdog():
-                # Вкладка эфира раздулась до 2 ГБ и зависла: page.evaluate не возвращался 6 часов (школа-M 30.10),
+                # Вкладка эфира раздулась до 2 ГБ и зависла: page.evaluate не возвращался 6 часов (школа-M),
                 # комната держала место в очереди и память. Нет признаков жизни — закрываем браузер, цикл выйдет сам
                 while True:
                     await asyncio.sleep(60)
@@ -719,7 +719,7 @@ class Recorder:
             log.exception("Разбор чата не удался")
         if self.state["video"]:
             # Расшифровка — ночью (night_loop): whisper занимает все ядра, а днём идут эфиры. И не внутри attend:
-            # иначе эфир держит место в очереди комнат часами (школа-M 28.10 пропустили так)
+            # иначе эфир держит место в очереди комнат часами (школа-M пропустили так)
             self.state["night_transcribe"] = True
             self.save()
             self.inv.log_event("webinar", "transcribe_queued", f"Расшифрую ночью ({NIGHT[0]:02d}:00–{NIGHT[1]:02d}:00), "

@@ -132,7 +132,7 @@ EXTRACT_JS = """
     };
   });
   const iframes = [...document.querySelectorAll('iframe[src]')].map(f => f.src);
-  // Кнопки-ссылки, которые никуда не ведут, а открывают окно с формой (школа-L 29.10:
+  // Кнопки-ссылки, которые никуда не ведут, а открывают окно с формой (школа-L:
   // <a href="#" data-open-gc-widget>Записаться через Telegram</a>) — тоже кнопки
   const buttons = [...document.querySelectorAll('button, [role=button], .t-btn, .tn-atom__button, a[href="#"], a[href^="javascript"]')]
     .map(clean).filter(Boolean).slice(0, 100);
