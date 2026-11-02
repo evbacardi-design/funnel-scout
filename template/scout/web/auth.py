@@ -69,12 +69,14 @@ h1{font-size:19px;margin:0 0 6px;text-align:center}h1 span{color:var(--muted);fo
 input{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
 button{padding:10px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .err{color:var(--err);font-size:13px;min-height:18px}
+.author{margin-top:14px;font-size:12px;color:var(--muted)}.author a{color:var(--accent)}
 </style></head><body><div class="wrap">
 <form method="post" action="/login">
 <h1>Разведчик <span>воронок</span></h1>
 <input name="login" placeholder="Логин" autocomplete="username" required autofocus>
 <input name="password" type="password" placeholder="Пароль" autocomplete="current-password" required>
-<div class="err">{err}</div><button>Войти</button></form></div></body></html>"""
+<div class="err">{err}</div><button>Войти</button></form>
+<div class="author">Автор скилла: <a href="https://t.me/ev_bacardi" target="_blank" rel="noopener">@ev_bacardi</a></div></div></body></html>"""
 
 
 def setup(app):
