@@ -20,7 +20,7 @@
 1. Установить [Claude Code](https://claude.com/claude-code).
 2. Положить скилл к себе:
    ```
-   git clone https://github.com/<you>/funnel-scout ~/.claude/skills/funnel-scout
+   git clone https://github.com/evbacardi-design/funnel-scout ~/.claude/skills/funnel-scout
    ```
 3. Открыть Claude Code в пустой папке будущего проекта и написать: **«Собери мне разведчика воронок»**.
    Скилл проведёт по шагам: какие аккаунты завести, какие ключи получить, как поднять сервер, как сделать первую
