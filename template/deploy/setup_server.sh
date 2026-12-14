@@ -15,7 +15,8 @@ fi
 echo "== Пакеты"
 apt-get update -qq
 apt-get install -y -qq python3-venv python3-pip git curl unzip rsync ffmpeg nginx certbot python3-certbot-nginx \
-  fonts-noto fonts-noto-color-emoji fonts-dejavu ufw >/dev/null
+  fonts-noto fonts-noto-color-emoji fonts-dejavu ufw \
+  xvfb pulseaudio pulseaudio-utils >/dev/null   # Xvfb + звук: креативы и запись Zoom
 
 echo "== Google Chrome (у встроенного Chromium нет кодеков H.264 — без него не играют эфиры)"
 if ! command -v google-chrome >/dev/null; then

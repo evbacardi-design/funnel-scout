@@ -39,7 +39,7 @@ log = logging.getLogger("scout.telegram")
 SESSION = TELEGRAM_DIR / "agent"  # → agent.session
 TRACKED = TELEGRAM_DIR / "tracked.json"  # id бота → папка расследования
 def _foreign(msg) -> bool:
-    """Пост переслан из чужого канала (гостевая колонка автора у крупного банка с «Подписаться на крупного банка секреты»):
+    """Пост переслан из чужого канала (гостевая колонка автора у Т-Бизнеса с «Подписаться на Т-Бизнес секреты»):
     его ссылки ведут не в воронку — не собираем (школа-P/школа-O)."""
     fwd = getattr(msg, "fwd_from", None)
     if not fwd:
@@ -76,6 +76,16 @@ def make_client() -> TelegramClient:
                           device_model=os.getenv("TELEGRAM_DEVICE_MODEL", "Scout PC"),
                           system_version="Windows 10", app_version="1.0",
                           lang_code="ru", system_lang_code="ru-RU")
+
+
+def _post_stats(msg) -> dict:
+    """Просмотры, пересылки и сумма реакций поста канала."""
+    reactions = 0
+    try:
+        reactions = sum(r.count for r in (msg.reactions.results if msg.reactions else []))
+    except Exception:
+        pass
+    return {"views": msg.views or 0, "forwards": msg.forwards or 0, "reactions": reactions}
 
 
 def _iso(dt: datetime | None = None) -> str:
@@ -206,7 +216,42 @@ class TelegramAgent:
             self.channels = {int(k): tuple(v) for k, v in json.loads(CHANNELS.read_text(encoding="utf-8")).items()}
         await self._register_existing_channels()
         await self._load_tracked()
+        task = asyncio.create_task(self._stats_loop())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
         return True
+
+    # ---------- Просмотры и реакции постов каналов (SEO: «что заходит», seo_mine) ----------
+    async def _stats_loop(self):
+        await asyncio.sleep(180)  # после запуска сначала боты и комнаты эфиров
+        while True:
+            try:
+                await self.refresh_post_stats()
+            except Exception:
+                log.exception("Просмотры постов не обновились")
+            await asyncio.sleep(7 * 24 * 3600)
+
+    async def refresh_post_stats(self):
+        """Просмотры, пересылки и реакции всех сохранённых постов → magnets/NN_tg-…/stats.json (посты собирались без них)."""
+        for meta_p in INVESTIGATIONS_DIR.glob("*/magnets/*tg-*/meta.json"):
+            try:
+                meta = json.loads(meta_p.read_text(encoding="utf-8"))
+                posts_p = meta_p.parent / "posts.jsonl"
+                if not meta.get("chat_id") or not posts_p.exists():
+                    continue
+                ids = sorted({json.loads(l)["id"] for l in posts_p.read_text(encoding="utf-8").splitlines() if l.strip()})
+                stats = {}
+                for i in range(0, len(ids), 100):
+                    for m in await self.client.get_messages(meta["chat_id"], ids=ids[i:i + 100]):
+                        if m:
+                            stats[str(m.id)] = _post_stats(m)
+                    await asyncio.sleep(2)
+                (meta_p.parent / "stats.json").write_text(json.dumps({"at": _iso(), "posts": stats}, ensure_ascii=False),
+                                                          encoding="utf-8")
+                log.info("Просмотры постов: %s — %d", meta.get("title"), len(stats))
+            except Exception as e:
+                log.warning("Просмотры постов %s: %s", meta_p.parent.name, e)
+            await asyncio.sleep(5)
 
     async def _load_tracked(self):
         tracked = json.loads(TRACKED.read_text(encoding="utf-8")) if TRACKED.exists() else {}
@@ -336,7 +381,14 @@ class TelegramAgent:
             if url not in [o["url"] for o in seen]:
                 seen.append({"url": url, "source": source, "ts": _iso()})
                 offers.write_text(json.dumps(seen, ensure_ascii=False, indent=2), encoding="utf-8")
-                inv.log_event("offer", "payment_link", f"Ссылка на оплату/заказ (не открывали): {url[:120]}", url=url)
+                inv.log_event("offer", "payment_link", f"Ссылка на оплату/заказ: {url[:120]}", url=url)
+            # Неоплаченный заказ на агента допустим (хозяин,) — открываем страницу оплаты: цены, рассрочка,
+            # банки. Ничего не нажимаем и не платим (offers.collect)
+            from . import offers as offers_mod
+            if offers_mod.wanted(inv, url):
+                task = asyncio.create_task(offers_mod.collect(inv, url, source))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
             return False
         if len(done) >= MAX_MAGNETS:
             return False
@@ -393,7 +445,7 @@ class TelegramAgent:
             else:
                 history = await self.client.get_messages(chat, limit=limit)
             # Канал под запуск (виден его первый пост) — весь; основной канал автора — только последние 7 дней:
-            # старые посты к запуску не относятся (школа-T)
+            # старые посты к запуску не относятся (школа-T,)
             if history and not from_id and min(m.id for m in history) > 5:
                 week = datetime.now(timezone.utc) - timedelta(days=7)
                 history = [m for m in history if m.date and m.date >= week]
@@ -525,7 +577,7 @@ class TelegramAgent:
             pass
         links = [u for u, _ in labeled]
         post = {"id": msg.id, "ts": _iso(msg.date), "text": msg.message or "", "media": media, "note": note,
-                "links": links, "labels": [l for _, l in labeled]}
+                "links": links, "labels": [l for _, l in labeled], **_post_stats(msg)}
         line = (f"--- {_iso(msg.date)} ---\n{msg.message or ''}" + (f"\n{note}" if note else "")
                 + "".join(f"\n→ {u}" for u in links))
         # Ссылка на эфир в посте канала — в автозапись (школы часто кидают вход на эфир именно в канал)

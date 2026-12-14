@@ -11,6 +11,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import re
 import sys
 import time
@@ -70,16 +71,27 @@ VIDEO_HOST = re.compile(r"youtube\.com|youtu\.be|vimeo\.com|rutube\.ru|kinescope
 
 # Таймер в комнате «Мастер-класс начнётся через 13 часов 40 минут» / «До начала 01:12:30»
 COUNTDOWN_HEAD = re.compile(r"начн[её]тся через|начало через|до начала|до старта|до эфира|осталось", re.I)
+WAIT_TEXT = re.compile(r"ожидаем начала трансляции|трансляция скоро начн|ожидайте начала трансляции|трансляция ещё не началась|"
+                       r"трансляция еще не началась", re.I)
 EARLY_MIN = 20  # до начала больше — из комнаты выходим и возвращаемся за 10 минут (autowebinar._run)
 
 
 def countdown_left(text: str) -> timedelta | None:
     """Сколько осталось до начала по таймеру на странице комнаты (None — таймера нет)."""
-    m = COUNTDOWN_HEAD.search(text or "")
-    if not m:
+    # Число должно стоять сразу после слов таймера (школа-R: страница продажи «…осталось… экономить от 4 часов в день»
+    # прочиталась как «начало через 4 ч» — агент 4 раза уходил и возвращался). Слов таймера бывает несколько подряд:
+    # «ДО НАЧАЛА ВЕБИНАРА ОСТАЛОСЬ 04:28:54» (школа-D) — берём то, после которого сразу число; раньше смотрели только
+    # первое («до начала»), таймер не узнавали, и агент три раза просидел в комнате до таймаута, а эфир в 15:00 пропустил
+    tail = None
+    for m in COUNTDOWN_HEAD.finditer(text or ""):
+        t = text[m.end():m.end() + 160]
+        if re.match(r"\s*(вебинара|эфира|трансляции|мастер-класса|урока)?\s*[:—–-]?\s*\d", t, re.I):
+            tail = re.sub(r"^\s*(вебинара|эфира|трансляции|мастер-класса|урока)", "", t, flags=re.I)
+            break
+    if tail is None:
         return None
-    tail = text[m.end():m.end() + 160]
-    parts = dict((u[:3].lower(), int(n)) for n, u in re.findall(r"(\d{1,3})\s*(дн|д\b|час|ч\b|мин|м\b|сек|с\b)", tail, re.I))
+    tail = tail[:40]
+    parts = dict((u[:3].lower(), int(n)) for n, u in re.findall(r"(?<!от )(\d{1,3})\s*(дн|д\b|час|ч\b|мин|м\b|сек|с\b)", tail, re.I))
     if parts:
         return timedelta(days=parts.get("дн", parts.get("д", 0)), hours=parts.get("час", parts.get("ч", 0)),
                          minutes=parts.get("мин", parts.get("м", 0)), seconds=parts.get("сек", parts.get("с", 0)))
@@ -96,7 +108,7 @@ FINISHED = re.compile(r'"state"\s*:\s*"(finished|ended|closed|archive)"', re.I)
 def video_key(url: str) -> str:
     """Один и тот же ролик по разным адресам (метки, токены, разные сервера CDN) — один ключ.
     Автовебинар каждый день крутит тот же файл: по ключу узнаём, что это видео у нас уже есть.
-    Скрипт плеера и blob: — не видео, ключа нет (школа-S: общий player.kinescope.io/…/iframe.player.js у дня 1
+    Скрипт плеера и blob: — не видео, ключа нет (школа-Z: общий player.kinescope.io/…/iframe.player.js у дня 1
     и дня 2 — агент счёл день 2 повтором и ушёл)."""
     if NOT_VIDEO.search(url):
         return ""
@@ -122,7 +134,7 @@ def video_key(url: str) -> str:
     u = urlparse(url)
     # Последний кусок пути — плейлист качества (playlist.m3u8, 480p.mp4_chunk.m3u8, manifest.mpd) — не важен
     path = re.sub(r"/[^/]*\.(m3u8|mpd)$", "", u.path)
-    # Номер сервера CDN: x3/x4.play.bizon365.io (школа-T 25 и — один ролик), stream2., cdn5., s12.…
+    # Номер сервера CDN: x3/x4.play.bizon365.io (школа-T — один ролик), stream2., cdn5., s12.…
     host = re.sub(r"^((www|stream|cdn|edge)\d*|[a-z]{1,3}\d+)\.", "", u.hostname or "")
     return f"{host}{path}"
 
@@ -206,8 +218,12 @@ class Recorder:
             self.on_request(r.url, room_url, by_type=True)
 
     def _best_source(self) -> str | None:
-        src = [u for u in self.state["sources"] if u not in self.tried]
-        for rx in (r"master\.m3u8", r"\.m3u8|mpegurl", r"\.mpd", r"kinescope|youtube|vimeo|rutube|vk\.com|vkvideo", r"\.mp4", r"."):
+        # Заставку (тот же файл по новой подписанной ссылке) второй раз не берём — школа-L: агент дважды скачал
+        # 20-минутную заставку, а поток автовебинара get-master-playlist так и не начал писать
+        skip = set(self.state.get("preview_keys", []))
+        src = [u for u in self.state["sources"] if u not in self.tried and video_key(u) not in skip]
+        for rx in (r"master\.m3u8|get-master-playlist", r"\.m3u8|mpegurl", r"\.mpd",
+                   r"kinescope|youtube|vimeo|rutube|vk\.com|vkvideo", r"\.mp4", r"."):
             for u in src:
                 if re.search(rx, u, re.I):
                     return u
@@ -325,7 +341,7 @@ class Recorder:
         if re.search(r"\.m3u8|\.mpd|mpegurl|getcourse|/fileservice/", url, re.I):
             ytdlp.append("--force-generic-extractor")  # «умный» экстрактор GetCourse ломается на их потоках (HTTP 500)
         self.state["download"] = "идёт"
-        if self.state["status"] == "waiting":  # поток пошёл — эфир идёт, даже если комната молчит (Bizon: школа-A)
+        if self.state["status"] == "waiting":  # поток пошёл — эфир идёт, даже если комната молчит (Bizon: школа-I)
             self.state["status"] = "live"
         self.save()
         self.inv.log_event("webinar", "download", "Начал скачивать видео эфира")
@@ -338,8 +354,9 @@ class Recorder:
             await self._ffmpeg_live(url, room_url, origin, ua, logf)
             videos = sorted(self.out.glob("video.*"), key=lambda p: p.stat().st_size, reverse=True)
         logf.close()
-        if videos and videos[0].stat().st_size > 1_000_000 and await self._preview(videos[0]):
-            pass
+        if videos and videos[0].stat().st_size > 1_000_000 and await self._preview(videos[0], url):
+            if self._best_source():  # поток эфира мог прийти, пока качалась заставка — берём его сразу
+                self.download_task = asyncio.create_task(self.download(room_url))
         elif videos and videos[0].stat().st_size > 1_000_000:
             v = videos[0]
             self.state.update(video=f"{self.rel}/{v.name}", download="готово")
@@ -353,7 +370,7 @@ class Recorder:
                 self.download_task = asyncio.create_task(self.download(room_url))
         self.save()
 
-    async def _preview(self, v) -> bool:
+    async def _preview(self, v, url: str = "") -> bool:
         """Короткий ролик-файл до начала трансляции (школа-L: заставка GetCourse 20 мин в комнате за 15 мин до эфира —
         агент скачал её, решил «эфир закончился» и ушёл до начала). Откладываем в preview_N.mp4 и ждём настоящий поток."""
         from .transcribe import _duration
@@ -365,6 +382,8 @@ class Recorder:
         dst = self.out / f"preview_{len(self.state.get('previews', [])) + 1}.mp4"
         v.replace(dst)
         self.state.setdefault("previews", []).append(dst.name)
+        if url and (k := video_key(url)):  # тот же ролик по другой ссылке — тоже заставка, не качаем снова
+            self.state.setdefault("preview_keys", []).append(k)
         self.state.update(download="", preview_at=time.time())
         self.state.pop("live_at", None)  # старт эфира — по настоящему потоку, не по заставке
         self.inv.log_event("webinar", "preview", f"В комнате короткий ролик ({minutes:.0f} мин) — похоже на заставку до эфира: "
@@ -447,7 +466,7 @@ class Recorder:
             return False
         if self.state.get("left_to") == url:
             return True
-        # Страница входа на эфир с формой («Перейти на эфир», школа-M) — это не «после эфира»: её проходит чекин
+        # Страница входа на эфир с формой («Перейти на эфир», школа-B) — это не «после эфира»: её проходит чекин
         from .form import _rank_forms
         try:
             if await _rank_forms(page):
@@ -477,7 +496,28 @@ class Recorder:
             ranked = await _rank_forms(page)
             if not ranked:
                 return 0
-            frame, form, _, _ = ranked[0]
+            # Форма входа, а не чат: в комнате GetCourse первой бывает форма сообщения в чат (1 поле). школа-Y:
+            # агент заполнял её («1 полей»), а форма «Добро пожаловать на мастер-класс» (почта, имя, телефон → «Перейти
+            # в комнату») оставалась пустой — два дня марафона по 6 часов простояли у входа. Берём форму с почтой/телефоном
+            # или с наибольшим числом видимых полей
+            async def fields(f):
+                try:
+                    return await f.locator("input:visible:not([type=hidden]):not([type=checkbox]):not([type=radio])").count()
+                except Exception:
+                    return 0
+
+            async def contact(f):
+                try:
+                    return await f.locator("input[type=email], input[type=tel], input[name*=email i], input[name*=phone i], "
+                                           "input[placeholder*=почт i], input[placeholder*=mail i], input[placeholder*=телефон i]").count()
+                except Exception:
+                    return 0
+            best, best_key = ranked[0], (-1, -1)
+            for r in ranked[:6]:
+                k = (await contact(r[1]), await fields(r[1]))
+                if k > best_key:
+                    best, best_key = r, k
+            frame, form, _, _ = best
             filled = await _fill(frame, form, persona)
             await _click_submit(page, await _submit_button(form))
             await page.wait_for_timeout(8000)
@@ -490,6 +530,17 @@ class Recorder:
     # ---------- Сессия в комнате ----------
     async def run(self, persona: Persona):
         room_url = self.entry_url
+        # Zoom: потока для перехвата нет — заходим через веб-клиент и пишем экран со звуком (zoom.py)
+        from .zoom import is_zoom
+        if is_zoom(self.entry_url):
+            from .zoom import record
+            await record(self, persona)
+            if self.state.get("video"):
+                self.state["night_transcribe"] = True
+                self.save()
+                self.inv.log_event("webinar", "transcribe_queued", f"Расшифрую ночью ({NIGHT[0]:02d}:00–{NIGHT[1]:02d}:00), "
+                                                                   "когда ни один эфир не пишется")
+            return
         # Чекин: на странице входа форма — заполняем, как на лендинге (один раз; при повторе берём прошлый)
         prev = self.inv.path / self.rel / "checkin" / "submit.json"
         res = json.loads(prev.read_text(encoding="utf-8")) if prev.exists() else None
@@ -550,7 +601,10 @@ class Recorder:
                             payload = payload.decode("utf-8")
                         except UnicodeDecodeError:
                             return
-                    if len(payload) < 50_000 and CHATTY.search(payload):
+                    # Bizon пишем целиком: в живом эфире в кадре сообщения нет признаков CHATTY, а история чата при входе
+                    # большая («Богатый ребёнок»: 3 часа эфира, ни одного кадра в ws.jsonl)
+                    bizon = "bizon365" in ws.url
+                    if len(payload) < (3_000_000 if bizon else 50_000) and (bizon or CHATTY.search(payload)):
                         ws_f.write(json.dumps({"ts": time.time() * 1000, "url": ws.url[:200], "data": payload},
                                               ensure_ascii=False) + "\n")
                 ws.on("framereceived", frame)
@@ -579,7 +633,7 @@ class Recorder:
             tick = [time.time()]
 
             async def watchdog():
-                # Вкладка эфира раздулась до 2 ГБ и зависла: page.evaluate не возвращался 6 часов (школа-M),
+                # Вкладка эфира раздулась до 2 ГБ и зависла: page.evaluate не возвращался 6 часов (школа-B),
                 # комната держала место в очереди и память. Нет признаков жизни — закрываем браузер, цикл выйдет сам
                 while True:
                     await asyncio.sleep(60)
@@ -591,6 +645,7 @@ class Recorder:
                             log.exception("Не закрылся браузер зависшей комнаты")
                         return
             dog = asyncio.create_task(watchdog())
+            entered_at, last_reload, reloads = time.time(), 0.0, 0
             while time.time() < self.deadline:
                 tick[0] = time.time()
                 await asyncio.sleep(5)
@@ -667,6 +722,20 @@ class Recorder:
                         self.inv.log_event("webinar", "later", f"В комнате таймер: начало через {h} ч {m} мин "
                                            f"({at:%d.%m %H:%M}) — выхожу, вернусь за 10 минут до начала")
                         break
+                    # школа-R: 4 часа живого эфира у агента висело «Ожидаем начала трансляции», чат шёл, поток не пришёл
+                    # ни разу. Плеер GetCourse не подхватил старт — после 10 минут ожидания перезагружаем раз в 5 минут
+                    if (not self.state["sources"] and WAIT_TEXT.search(txt) and time.time() - entered_at > 600
+                            and time.time() - last_reload > 300 and reloads < 30):
+                        last_reload = time.time()
+                        reloads += 1
+                        try:
+                            await page.reload(wait_until="domcontentloaded", timeout=60_000)
+                            plays = 0  # после перезагрузки снова жмём ▶
+                            if reloads == 1:
+                                self.inv.log_event("webinar", "reload", "Трансляция не грузится («Ожидаем начала трансляции») — "
+                                                   "перезагружаю комнату раз в 5 минут")
+                        except Exception as e:
+                            log.info("Перезагрузка комнаты: %s", e)
                     if not finished_at and self.state["shots"] >= 10 and ENDED_TEXT.search(txt):
                         finished_at = time.time()
                         self.inv.log_event("webinar", "finished", "Эфир закончился (на странице: «трансляция завершена»)")
@@ -719,7 +788,7 @@ class Recorder:
             log.exception("Разбор чата не удался")
         if self.state["video"]:
             # Расшифровка — ночью (night_loop): whisper занимает все ядра, а днём идут эфиры. И не внутри attend:
-            # иначе эфир держит место в очереди комнат часами (школа-M пропустили так)
+            # иначе эфир держит место в очереди комнат часами (школа-B пропустили так)
             self.state["night_transcribe"] = True
             self.save()
             self.inv.log_event("webinar", "transcribe_queued", f"Расшифрую ночью ({NIGHT[0]:02d}:00–{NIGHT[1]:02d}:00), "
@@ -748,17 +817,26 @@ def _recording_now() -> bool:
     return False
 
 
-async def night_loop():
-    """Ночная очередь расшифровок: видео с флагом night_transcribe — по одному, по порядку записи."""
+def _night_next():
+    """Следующее видео ночной очереди: сначала главный аккаунт, внутри — по порядку записи."""
+    from .autowebinar import is_main
     from .config import INVESTIGATIONS_DIR
+    queue = []
+    for st_p in INVESTIGATIONS_DIR.glob("*/webinar*/state.json"):
+        try:
+            if json.loads(st_p.read_text(encoding="utf-8")).get("night_transcribe"):
+                queue.append((not is_main(st_p.parent.parent.name), st_p.stat().st_mtime, st_p))
+        except Exception:
+            continue
+    return min(queue, key=lambda q: q[:2])[2] if queue else None
+
+
+async def night_loop():
+    """Ночная очередь расшифровок: видео с флагом night_transcribe — по одному, после каждого выбираем заново."""
     while True:
         await asyncio.sleep(600)
-        for st_p in sorted(INVESTIGATIONS_DIR.glob("*/webinar*/state.json"), key=lambda p: p.stat().st_mtime):
-            if not NIGHT[0] <= datetime.now().hour < NIGHT[1] or _recording_now():
-                break
+        while NIGHT[0] <= datetime.now().hour < NIGHT[1] and not _recording_now() and (st_p := _night_next()):
             try:
-                if not json.loads(st_p.read_text(encoding="utf-8")).get("night_transcribe"):
-                    continue
                 await transcribe_inv(Investigation(st_p.parent.parent), st_p.parent.name, min_minutes=AUTO_TRANSCRIBE_MIN)
             except Exception:
                 log.exception("Ночная расшифровка %s упала", st_p)
@@ -801,7 +879,29 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def _room_busy(inv: Investigation, rel: str) -> bool:
+    """В этой папке уже пишет другой живой процесс: служба и отдельный заход писали один video.mp4.
+    Метка room.pid — номер процесса комнаты; перезапуск службы её не держит (старого процесса уже нет)."""
+    lock = inv.dir(rel) / "room.pid"
+    try:
+        pid = int(lock.read_text())
+        if pid != os.getpid():
+            os.kill(pid, 0)
+            return True
+    except (OSError, ValueError):
+        pass
+    lock.write_text(str(os.getpid()))
+    return False
+
+
 async def attend(inv: Investigation, entry_url: str, max_hours: float = 5, rel: str = "webinar") -> dict:
+    from .magnets import is_payment
+    if is_payment(entry_url):  # ссылка оплаты/заказа — не комната; переход создаёт заказ на агента
+        inv.log_event("webinar", "skip", "Ссылка ведёт на оплату — это не эфир, не открываю", url=entry_url)
+        return {"status": "error", "video": None, "error": "ссылка оплаты"}
+    if _room_busy(inv, rel):
+        inv.log_event("webinar", "duplicate", f"В {rel} уже пишет другая комната — вторую не открываю", url=entry_url)
+        return {"status": "duplicate", "video": None, "duplicate_of": rel}
     rec = Recorder(inv, entry_url, max_hours, rel)
     rec.save()
     try:

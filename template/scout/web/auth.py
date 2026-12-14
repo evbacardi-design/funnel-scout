@@ -19,10 +19,11 @@ def load_users() -> dict:
     return json.loads(USERS.read_text(encoding="utf-8")) if USERS.exists() else {}
 
 
-def add_user(login: str, name: str) -> str:
+def add_user(login: str, name: str, space: str = "") -> str:
+    """space — чьё пространство открывает логин (командный вход в общий аккаунт)."""
     users = load_users()
     password = secrets.token_urlsafe(9)
-    users[login] = {"name": name, "hash": generate_password_hash(password)}
+    users[login] = {"name": name, "hash": generate_password_hash(password), **({"space": space} if space else {})}
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     USERS.write_text(json.dumps(users, ensure_ascii=False, indent=2), encoding="utf-8")
     return password
@@ -33,8 +34,21 @@ def current_name() -> str:
     return session.get("name", "")
 
 
+_users_cache: tuple[float, dict] = (0.0, {})
+
+
 def current_login() -> str:
-    return session.get("user", "")
+    """Пространство вошедшего: свой логин или общий аккаунт (space) командного логина — и для старых сессий,
+    открытых до того, как логину назначили space."""
+    global _users_cache
+    user = session.get("user", "")
+    try:
+        mt = USERS.stat().st_mtime
+        if mt != _users_cache[0]:
+            _users_cache = (mt, load_users())
+        return (_users_cache[1].get(user) or {}).get("space") or user
+    except Exception:
+        return user
 
 
 def can_see(d) -> bool:
@@ -63,20 +77,21 @@ LOGIN_HTML = """<!doctype html><html lang="ru"><head><meta charset="utf-8">
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);
 font:15px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif;padding:16px}
 .wrap{width:100%;max-width:360px;display:grid;justify-items:center}
-form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px;width:100%;display:grid;gap:12px;
+.knight{width:min(340px,84vw);height:auto;margin-bottom:-58px;position:relative;z-index:1;pointer-events:none;
+-webkit-mask-image:linear-gradient(to bottom,#000 62%,transparent 96%);mask-image:linear-gradient(to bottom,#000 62%,transparent 96%)}
+form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:64px 28px 28px;width:100%;display:grid;gap:12px;
 box-shadow:0 10px 30px rgba(0,0,0,.06)}
 h1{font-size:19px;margin:0 0 6px;text-align:center}h1 span{color:var(--muted);font-weight:400}
 input{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
 button{padding:10px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .err{color:var(--err);font-size:13px;min-height:18px}
-.author{margin-top:14px;font-size:12px;color:var(--muted)}.author a{color:var(--accent)}
 </style></head><body><div class="wrap">
+<img class="knight" src="/knight.png" alt="">
 <form method="post" action="/login">
 <h1>Разведчик <span>воронок</span></h1>
 <input name="login" placeholder="Логин" autocomplete="username" required autofocus>
 <input name="password" type="password" placeholder="Пароль" autocomplete="current-password" required>
-<div class="err">{err}</div><button>Войти</button></form>
-<div class="author">Автор скилла: <a href="https://t.me/ev_bacardi" target="_blank" rel="noopener">@ev_bacardi</a></div></div></body></html>"""
+<div class="err">{err}</div><button>Войти</button></form></div></body></html>"""
 
 
 def setup(app):
@@ -86,7 +101,7 @@ def setup(app):
 
     @app.before_request
     def require_login():
-        if not USERS.exists() or request.path in ("/login", "/logout", "/privacy") or session.get("user"):
+        if not USERS.exists() or request.path in ("/login", "/logout", "/knight.png", "/privacy") or session.get("user"):
             return None
         if request.path.startswith(("/api/", "/files/", "/download")):
             return jsonify({"ok": False, "error": "Нужно войти"}), 401
@@ -100,10 +115,19 @@ def setup(app):
             u = users.get(request.form.get("login", "").strip().lower())
             if u and check_password_hash(u["hash"], request.form.get("password", "")):
                 session.permanent = True
-                session.update(user=request.form["login"].strip().lower(), name=u["name"])
+                login_ = request.form["login"].strip().lower()
+                # Командные логины (например, team1–3 → пространство team): входят под своим паролем, а разведки, очередь,
+                # анализ и SEO — общего аккаунта. В «кто запустил» пишется своё имя
+                session.update(user=u.get("space") or login_, name=u["name"], member=login_)
                 return redirect("/")
             err = "Неверный логин или пароль"
         return Response(LOGIN_HTML.replace("{err}", err), mimetype="text/html")
+
+    @app.get("/knight.png")
+    def knight():
+        from flask import send_from_directory
+        from pathlib import Path
+        return send_from_directory(Path(__file__).parent, "knight.png", max_age=86400)
 
     @app.get("/privacy")
     def privacy():

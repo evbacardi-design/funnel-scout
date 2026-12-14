@@ -12,7 +12,11 @@ Flask-панель ──submit()──► цикл агента
                             ├─ storage.sync_loop    Google Диск раз в час
                             ├─ miro.refresh_loop    схемы раз в час
                             ├─ webinar.night_loop   расшифровки 01:00–07:00
-                            └─ autowebinar          эфиры по расписанию (≤ MAX_PARALLEL комнат)
+                            ├─ autowebinar          эфиры по расписанию (≤ MAX_PARALLEL комнат)
+                            ├─ offers.daily_loop    05:00: новые ссылки оплаты → цены, рассрочка, банки
+                            ├─ creatives.loop       реклама на площадках (почти без перерыва, SCOUT_CREATIVES)
+                            ├─ seo.weekly_loop      понедельник 06:00: подсказки Яндекса/Google → ИИ-разбор
+                            └─ insights.weekly_loop понедельник 08:00: «Анализ» воронок через ИИ (нужен ключ)
 Отдельные процессы: Chrome (Playwright) на каждую комнату/форму; yt-dlp/ffmpeg на каждую запись.
 ```
 
@@ -52,6 +56,12 @@ Flask-панель ──submit()──► цикл агента
 | `transcribe.py` | faster-whisper на CPU, куски по 10 мин |
 | `storage.py` | Google Диск через rclone |
 | `miro.py` | Схема пути клиента на доске Miro |
+| `offers.py` | Страницы оплаты (только смотрит, `SCOUT_OFFERS`): цены, рассрочка, сроки; банки школы → `banks.json`, вкладка «🏦 Банки», срез дня в `banks_history.jsonl` |
+| `zoom.py` | Эфиры в Zoom: веб-клиент в Chrome на Xvfb + свой звуковой выход PulseAudio, запись экрана ffmpeg (x11grab + pulse) |
+| `creatives.py` | Реклама рынка: Chrome с постоянным профилем на Xvfb, прогрев сайтами школ, поиск, статьи; блоки «Реклама» → вкладка «🎯 Креативы» с категориями. На рекламу не нажимает |
+| `seo.py`, `seo_mine.py` | SEO: подсказки Яндекса/Google по темам (без ключей), Google Trends; вопросы зрителей из чатов эфиров, карта тем, что заходит в каналах конкурентов |
+| `llm.py` | Общий вход к ИИ: ключ `sk-ant-…` → Anthropic, `sk-or-v1-…` → OpenRouter |
+| `insights.py`, `seo_ai.py` | «📊 Анализ» воронок (цепочка вокруг эфира, выводы ИИ) и «🤖 ИИ-разбор» SEO — Markdown-отчёты |
 | `web/app.py`, `web/auth.py`, `web/index.html` | Панель, вход по логинам, API |
 
 Правило проекта: каждый новый модуль показывает свои данные в панели.
@@ -68,6 +78,10 @@ Flask-панель ──submit()──► цикл агента
 | Панель | `users.json` (хэши паролей), `secret.key` |
 | Кабинеты школ | `accounts.json` |
 | Miro | `miro.json` |
+| Ключ ИИ | `anthropic.key` (или `.env`) |
+| Банки по дням | `banks_history.jsonl` |
+| Креативы | `creatives/` (профиль браузера, `items.json`, картинки) |
+| SEO, анализ | `seo/<логин>/`, `insights/<логин>/` |
 | Лог | `scout.log` |
 
 Статусы эфира в расписании: `scheduled → recording → done | duplicate | timeout | error | missed | later`,
@@ -84,7 +98,8 @@ form/            filled.png, after.png, submit.json (цепочка, бот)
 telegram/        state.json, messages.jsonl, media/
 email/NN_тема/   body.html/txt, full.png
 magnets/NN_…/    лид-магниты; каналы — posts.jsonl, posts.txt
-offers.json      ссылки на оплату (не открывались)
+offers.json      ссылки на оплату; offers/NN_…/ — открытые страницы оплаты (page.html, скриншот, цены)
+banks.json       банки и рассрочки школы (кэш, пересчитывается)
 browser_state.json  сессия браузера после заявки (личные метки выдаются залогиненному)
 webinar[_N]/     state.json, shots/, video.mp4, chat.*, transcript.*, analysis.json
 ```
@@ -117,3 +132,8 @@ webinar[_N]/     state.json, shots/, video.mp4, chat.*, transcript.*, analysis.j
 `meta.json.owner` — логин участника; без owner — `SCOUT_DEFAULT_OWNER`. Участник видит свои разведки и чужие,
 добавленные ему папкой-ссылкой (`copy_of`, когда он запускал уже пройденную воронку). Письма и проверка повторов
 папки-ссылки пропускают. Miro — общая доска. Telegram, почта, телефон агента — общие для всех.
+
+Командные логины: `add-user team1 "Имя" --space team` — человек входит своим паролем, а видит пространство `team`
+(разведки, очередь, анализ, SEO общие), в «кто запустил» пишется его имя. Главный участник (`SCOUT_DEFAULT_OWNER`)
+важнее остальных в очереди комнат (`autowebinar._room_slot`, `GUEST_MAX`) и в ночных расшифровках; во вкладке
+«Банки» видит разведки всех.

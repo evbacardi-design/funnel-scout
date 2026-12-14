@@ -5,6 +5,7 @@
 import asyncio
 import json
 import logging
+import os
 import re
 import threading
 
@@ -48,7 +49,17 @@ class Agent:
         self.submit(refresh_loop())  # схемы в Miro — сами раз в час, если в воронке новые касания
         from .webinar import night_loop
         self.submit(night_loop())  # расшифровки эфиров — ночью, когда ничего не пишется
+        from .insights import weekly_loop
+        self.submit(weekly_loop())  # анализ воронок — каждый понедельник
+        if os.getenv("SCOUT_CREATIVES", "1") == "1":  # нужен Xvfb + Google Chrome (deploy/setup_server.sh)
+            from .creatives import loop as creatives_loop
+            self.submit(creatives_loop())  # креативы: баннеры и объявления на vc.ru, Дзене, Mail.ru — раз в 3 часа
+        from .seo import weekly_loop as seo_weekly
+        self.submit(seo_weekly())  # SEO: подсказки Яндекса/Google заново — каждый понедельник
         self.submit(self._resume_webinars())
+        from .offers import backfill, daily_loop as banks_daily
+        self.submit(backfill())  # ссылки оплаты, записанные раньше (раньше их не открывали)
+        self.submit(banks_daily())  # банки: каждый день с 05:00 — новые ссылки оплаты + пересчёт + срез дня
 
     async def _resume_webinars(self):
         from .autowebinar import resume_all
@@ -105,6 +116,8 @@ class Agent:
         for l in landing.get("links", []):
             if PROGRAM_LINK.search(l.get("text", "")) and not is_payment(l["url"]):
                 self.tg.collect_later(inv, l["url"], source="лендинг")
+            elif is_payment(l["url"]):  # кнопка «Купить/Оплатить» тарифа — страница оплаты (офферы, банки)
+                self.tg.collect_later(inv, l["url"], source=f"лендинг: «{l.get('text', '')[:40]}»")
 
         if bot and bot.get("username"):
             await self.tg.start_bot(inv, bot["username"], bot.get("start", ""))

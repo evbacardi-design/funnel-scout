@@ -343,6 +343,13 @@ class MailAgent:
                     b = parse_telegram(u)
                     inv.log_event("email", "bot_link", f"В письме ссылка на бота @{b['username']} — агент идёт в бота")
                     await tg.start_bot(inv, b["username"], b.get("start", ""))
+                elif classify(u, "") == "telegram" and tg.ready:
+                    # Канал школы («Залетайте в канал с плюшками 👇 t.me/+…») — вступаем при любой подписи:
+                    # туда кидают вход на эфир (школа-S — без канала агент ссылку на эфир не видел)
+                    tg.collect_later(inv, u, source=f"письмо «{subject[:60]}»")
+                continue
+            if is_payment(u) and tg.ready:  # «Оплатить / Забронировать место» — страница оплаты (offers)
+                tg.collect_later(inv, u, source=f"письмо «{subject[:60]}»")
                 continue
             if is_webinar_link(u, l["text"], f"{subject} {text[:2000]}"):
                 autowebinar.schedule(inv, u, context=f"{subject} {text[:3000]} {l['text']}",

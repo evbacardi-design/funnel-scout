@@ -14,7 +14,7 @@ import re
 from datetime import datetime, timedelta
 
 from .config import DATA_DIR, INVESTIGATIONS_DIR
-from .investigation import Investigation, normalize_url
+from .investigation import DEFAULT_OWNER, Investigation, normalize_url, owner_of, shared_with
 from .landing import classify
 from .magnets import is_payment
 
@@ -22,10 +22,12 @@ log = logging.getLogger("scout.autowebinar")
 
 REGISTRY = DATA_DIR / "webinars.json"
 MAX_PARALLEL = 3  # Chrome на эфире ~1 ГБ памяти — больше трёх одновременно сервер не потянет
+GUEST_MAX = 1  # комнат других участников на всех: только сверх этого места эфиры главного аккаунта не теснятся
 
 # Адреса вебинарных комнат известных платформ
 ROOM_URL = re.compile(
-    r"bizon365\.ru/room|start\.bizon365\.ru/|/pl/webinar|events\.webinar\.ru|mts-link\.ru|webinar\.ru/"
+    r"bizon365\.ru/room|start\.bizon365\.ru/|/pl/webinar|events\.webinar\.ru|mts-link\.ru|(?<![\w-])webinar\.ru/"  # не школа-S / школа-S (школа)
+    r"|zoom\.us/(j|w|s|wc)/\d|zoom\.us/(meeting|webinar)/register/"  # Zoom — запись экрана (zoom.py)
     r"|clickmeeting\.com|youtube\.com/live|youtube\.com/watch|youtu\.be/|rutube\.ru/(live|video)|vk\.com/video"
     r"|kinescope\.io|//webinar\.|/webinar/|/vhod|/room/|/live\b|/efir|/translation|/web/|/stream\b|/broadcast"
     r"|checkin\b|_checkin", re.I)  # GetCourse: страница входа на вебинар (школа-U/neuro-workshop_checkin)
@@ -39,7 +41,8 @@ NOT_ROOM = re.compile(r"запис[иь]|за\s*\d+\s*₽|оплат|купит�
 MONTHS = {m: i for i, m in enumerate(["январ", "феврал", "март", "апрел", "ма", "июн", "июл", "август",
                                       "сентябр", "октябр", "ноябр", "декабр"], 1)}
 
-_sem = asyncio.Semaphore(MAX_PARALLEL)
+_rooms = {"main": 0, "vip": 0, "guest": 0}  # занятые комнаты: главный аккаунт / priority.json / другие участники
+_room_free = asyncio.Condition()
 PRIORITY = DATA_DIR / "priority.json"  # ["<папка разведки>", …] — эфиры этих разведок не ждут очереди
 
 
@@ -48,13 +51,44 @@ def is_priority(inv_name: str) -> bool:
         return inv_name in json.loads(PRIORITY.read_text(encoding="utf-8"))
     except Exception:
         return False
+
+
+def is_main(inv_name: str) -> bool:
+    """Разведка главного аккаунта (своя или копия чужой в его пространстве) — её эфиры важнее эфиров других участников."""
+    return owner_of(INVESTIGATIONS_DIR / inv_name) == DEFAULT_OWNER or inv_name in shared_with(DEFAULT_OWNER)
+
+
+def _can_enter(kind: str) -> bool:
+    if kind == "vip":
+        return True
+    if kind == "main":  # комнаты других участников ему места не занимают
+        return _rooms["main"] < MAX_PARALLEL
+    return sum(_rooms.values()) < MAX_PARALLEL and _rooms["guest"] < GUEST_MAX
+
+
+@contextlib.asynccontextmanager
+async def _room_slot(inv_name: str):
+    """Место в очереди комнат. Идущую запись никто не обрывает: эфир главного аккаунта заходит и при занятом месте
+    участника (тогда комнат на одну больше MAX_PARALLEL), а участник ждёт, пока есть свободное место и нет другого участника."""
+    kind = "vip" if is_priority(inv_name) else "main" if is_main(inv_name) else "guest"
+    async with _room_free:
+        await _room_free.wait_for(lambda: _can_enter(kind))
+        _rooms[kind] += 1
+    try:
+        yield
+    finally:
+        async with _room_free:
+            _rooms[kind] -= 1
+            _room_free.notify_all()
+
+
 _tasks: set[asyncio.Task] = set()
 
 
 VIDEO_HOSTING = re.compile(r"youtube\.com|youtu\.be|rutube\.ru|vimeo\.com|vk\.com/video|vkvideo\.ru|dzen\.ru/video", re.I)
 LIVE_WORDS = re.compile(r"эфир|трансляц|прям(ой|ая|ую)|вебинар|\blive\b|начинаем|стартуем|мы в эфире|подключайтесь", re.I)
-# Трекер GetCourse /g/<id>/<hash>?u=/marathon_day2_19 — сам адрес ни о чём не говорит, а подписи кнопок бывают
-# любые («👉 Бегу смотреть», «Зайти и забрать схему»: школа-S — день 2 так и не встал в расписание).
+# Трекер GetCourse /g/<id>/<hash>?u=/vaibcoding_day2_19 — сам адрес ни о чём не говорит, а подписи кнопок бывают
+# любые («👉 Бегу смотреть», «Зайти и забрать схему»: школа-Z — день 2 так и не встал в расписание).
 # Смотрим, куда ведёт трекер: страница дня марафона / входа на эфир + в сообщении зовут в эфир/комнату
 GC_TRACKER = re.compile(r"/g/\d+/\w+")
 ROOM_PAGE = re.compile(r"day_?\d|_checkin|webinar|efir|stream|translation|/live\b|/room\b|_web(?:_|\b)|/web/|enter_?\d",
@@ -65,6 +99,10 @@ COME_IN = re.compile(r"эфир|трансляц|вебинар|в комнат|
 def _alive(item: dict) -> bool:
     """Комната эфира подаёт признаки жизни: её state.json обновлялся за 15 минут (комната пишет его каждые 5 с)."""
     import time
+    # Отдельный заход, поставленный заранее: папки ещё нет, но эфир занят — иначе служба откроет вторую комнату 
+    if item["status"] == "external" and item.get("start_at") \
+            and datetime.now() < datetime.fromisoformat(item["start_at"]) + timedelta(minutes=15):
+        return True
     st = INVESTIGATIONS_DIR / item["inv"] / (item.get("rel") or "-") / "state.json"
     try:
         return time.time() - st.stat().st_mtime < 900
@@ -96,7 +134,7 @@ def parse_start(text: str, now: datetime | None = None) -> datetime | None:
     """Время начала эфира из текста сообщения. Время сервера — московское, как в сообщениях школ."""
     now = now or datetime.now()
     t = text.lower()
-    no_dates = re.sub(r"\b\d{1,2}\.\d{1,2}\.\d{2,4}\b", " ", t)  # 01.02.26 — дата, не время
+    no_dates = re.sub(r"\b\d{1,2}\.\d{1,2}\.\d{2,4}\b", " ", t)  #.26 — дата, не время
     raw = re.findall(r"\b(\d{1,2}):(\d{2})\b", no_dates)
     raw += re.findall(r"\b(\d{1,2})\.(\d{2})\s*(?:мск|по\s*мск|по\s*москв)", no_dates)  # «13.00 мск»
     times = [(int(h), int(m)) for h, m in raw if int(h) < 24 and int(m) < 60]
@@ -149,6 +187,9 @@ def _next_rel(inv: Investigation) -> str:
     встанет «Вебинаром 1» раньше уже записанных."""
     nums = [int(p.parent.name.split("_")[1]) if "_" in p.parent.name else 1
             for p in inv.path.glob("webinar*/state.json") if re.fullmatch(r"webinar(_\d+)?", p.parent.name)]
+    # Номера, занятые в расписании, но ещё без папки (отдельный заход ждёт начала): не занимать ту же папку
+    nums += [int(i["rel"].split("_")[1]) for i in _load() if i["inv"] == inv.path.name
+             and i["status"] in ("scheduled", "recording", "external") and re.fullmatch(r"webinar_\d+", i.get("rel") or "")]
     n = max(nums, default=0) + 1
     return "webinar" if n == 1 else f"webinar_{n}"
 
@@ -182,7 +223,7 @@ def schedule(inv: Investigation, url: str, context: str = "", source: str = "",
     reg = registered_slot(inv, sent)
     if not start and reg:
         start = reg
-    # «Мы уже в эфире, а вы где?» каждые 20 минут без времени (школа-M) — агент уже в комнате этой воронки
+    # «Мы уже в эфире, а вы где?» каждые 20 минут без времени (школа-B) — агент уже в комнате этой воронки
     # Только живая комната: зависшая (школа-L — вход повис в 16:02) не должна глушить ссылки на эфир в 19:00
     if not start and (busy := next((i for i in items if i["inv"] == inv.path.name
                                     and i["status"] in ("recording", "external") and _alive(i)), None)):
@@ -216,7 +257,10 @@ def schedule(inv: Investigation, url: str, context: str = "", source: str = "",
 
 def _same_event(items: list[dict], inv_name: str, start_at: str, exclude: str = "",
                 statuses: tuple = ("scheduled", "recording", "done", "external")) -> dict | None:
-    return next((i for i in items if i["inv"] == inv_name and i.get("start_at") == start_at and i["key"] != exclude
+    # С допуском: таймер комнаты даёт 10:59, а заход стоит на 11:00 — это один эфир
+    at = datetime.fromisoformat(start_at)
+    return next((i for i in items if i["inv"] == inv_name and i.get("start_at") and i["key"] != exclude
+                 and abs(datetime.fromisoformat(i["start_at"]) - at) <= timedelta(minutes=30)
                  and i["status"] in statuses), None)
 
 
@@ -246,12 +290,12 @@ async def _run(item: dict):
         await asyncio.sleep(wait)
     # Сидим в комнате до конца эфира: при известном старте — 4,5 часа после него, иначе 6 часов
     hours = ((start - datetime.now()).total_seconds() / 3600 + 4.5) if start else 6
-    # Важные разведки (data/priority.json) — вне очереди из MAX_PARALLEL комнат: эфир не ждёт освобождения места
-    async with (contextlib.nullcontext() if is_priority(item["inv"]) else _sem):
+    # Важные разведки (data/priority.json) — вне очереди; главный аккаунт — впереди других участников (_room_slot)
+    async with _room_slot(item["inv"]):
         # Пока ждали очереди, тот же эфир уже записали/пишут по другой ссылке — не дублируем
         cur = next((i for i in _load() if i["inv"] == item["inv"] and i["key"] == item["key"]), item)
         if cur.get("status") == "cancelled" or (item.get("start_at") and _same_event(
-                _load(), item["inv"], item["start_at"], exclude=item["key"], statuses=("recording", "done"))):
+                _load(), item["inv"], item["start_at"], exclude=item["key"], statuses=("recording", "done", "external"))):
             _update(item, status="duplicate")
             return
         # После перезапуска сервера возвращаемся в ту же папку, а не плодим webinar_2

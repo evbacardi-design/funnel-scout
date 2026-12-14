@@ -18,6 +18,7 @@ def main():
     p = sub.add_parser("add-user", help="Добавить участника команды (печатает пароль)")
     p.add_argument("login")
     p.add_argument("name", help="Имя, которое видно в разведках")
+    p.add_argument("--space", default="", help="логин общего аккаунта, чьи разведки открывает этот вход (team1 → team)")
 
     p = sub.add_parser("transcribe", help="Расшифровать вебинар разведки")
     p.add_argument("investigation", help="папка разведки (имя в data/investigations)")
@@ -26,7 +27,7 @@ def main():
 
     if args.command == "add-user":
         from .web.auth import add_user
-        password = add_user(args.login.strip().lower(), args.name)
+        password = add_user(args.login.strip().lower(), args.name, args.space.strip().lower())
         print(f"Участник добавлен: {args.name}\n  логин:  {args.login.strip().lower()}\n  пароль: {password}")
 
     if args.command == "transcribe":

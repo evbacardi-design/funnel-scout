@@ -15,9 +15,9 @@ from flask import Flask, Response, abort, jsonify, request, send_file, send_from
 
 from ..agent import Agent
 from ..config import INVESTIGATIONS_DIR
-from ..investigation import copy_of
+from ..investigation import DEFAULT_OWNER, copy_of
 
-from .. import autowebinar, miro
+from .. import autowebinar, creatives, insights, miro, offers, seo
 from . import auth
 
 HERE = Path(__file__).parent
@@ -131,6 +131,51 @@ def list_investigations():
     return jsonify({"items": items, "jobs": running, "activity": _activity(items)})
 
 
+@app.get("/api/banks")
+def banks_market():
+    """Вкладка «🏦 Банки»: какие банки и рассрочки подключают школы — по всем видимым разведкам.
+    Школа = домен разведки (у одной школы бывает несколько разведок — считаем один раз)."""
+    # Главный аккаунт видит рынок целиком — разведки всех участников 
+    everyone = (auth.current_login() or DEFAULT_OWNER) == DEFAULT_OWNER
+    dirs = [d for d in INVESTIGATIONS_DIR.iterdir() if d.is_dir() and not copy_of(d) and (everyone or auth.can_see(d))] \
+        if INVESTIGATIONS_DIR.exists() else []
+    schools: dict[str, dict] = {}
+    for d in sorted(dirs):
+        try:
+            found = offers.banks(d)
+        except Exception:
+            continue
+        s = _short(d)
+        key = d.name.split("_", 2)[-1].removeprefix("www.")
+        sc = schools.setdefault(key, {"school": key, "title": s.get("title") or key, "invs": [], "banks": {}, "pay_pages": 0})
+        sc["invs"].append(d.name)
+        sc["pay_pages"] += len([p for p in offers.pages(d) if not p.get("error") and not p.get("expired")])
+        for b in found:
+            sc["banks"].setdefault(b["name"], {"kind": b["kind"], "where": set()})["where"].update(b["where"])
+    total = len(schools)
+    with_pay = sum(1 for s in schools.values() if s["pay_pages"])
+    agg: dict[str, dict] = {}
+    for s in schools.values():
+        for name, b in s["banks"].items():
+            a = agg.setdefault(name, {"name": name, "kind": b["kind"], "schools": [], "on_pay": 0})
+            a["schools"].append(s["school"])
+            a["on_pay"] += any(w.startswith(("оплата", "после эфира")) for w in b["where"])
+    top = sorted(agg.values(), key=lambda a: (-len(a["schools"]), a["name"]))
+    for a in top:
+        a["count"] = len(a["schools"])
+        a["share"] = round(a["count"] / max(1, total) * 100)
+    rows = [{"school": s["school"], "title": s["title"], "inv": s["invs"][-1], "pay_pages": s["pay_pages"],
+             "open": auth.can_see(INVESTIGATIONS_DIR / s["invs"][-1]), "banks": sorted(s["banks"])} for s in schools.values()]
+    rows.sort(key=lambda r: (-len(r["banks"]), r["school"]))
+    # Ежедневный срез (offers.daily_loop, 05:00): что появилось со вчерашнего дня. Срез общий — показываем только видимые школы
+    hist, fresh = offers.history(), []
+    if len(hist) >= 2:
+        prev = {(b, s) for b, ss in hist[-2]["banks"].items() for s in ss}
+        fresh = sorted(f"{b} — {s}" for b, ss in hist[-1]["banks"].items() for s in ss if (b, s) not in prev and s in schools)
+    return jsonify({"total": total, "with_pay": with_pay, "top": top, "schools": rows,
+                    "updated": hist[-1]["at"] if hist else None, "prev": hist[-2]["date"] if len(hist) >= 2 else None, "fresh": fresh})
+
+
 LIVE_STATUSES = ("starting", "checkin", "waiting", "live", "downloading")
 
 
@@ -193,6 +238,8 @@ def get_investigation(name):
         "webinars": _webinars(d),
         "scheduled": autowebinar.for_inv(name),
         "offers": _read_json(d / "offers.json") or [],
+        "offer_pages": offers.pages(d),  # открытые страницы оплаты: цены, рассрочка, дедлайны, банки
+        "banks": offers.banks(d),
         "miro": _read_json(d / "miro.json"),
         "miro_enabled": miro.enabled(),
         "emails": [
@@ -227,6 +274,9 @@ def start_webinar(name):
     from ..investigation import Investigation
     d = _inv_dir(name)
     url = (request.get_json(force=True).get("url") or "").strip()
+    from ..magnets import is_payment
+    if is_payment(url):
+        return jsonify({"ok": False, "error": "Это ссылка на оплату — агент её не открывает"}), 400
     busy = [w for w in _webinars(d) if w.get("status") in ("starting", "checkin", "waiting", "live", "downloading")]
     if any(w.get("entry_url") == url for w in busy):
         return jsonify({"ok": False, "error": "Агент уже на этом вебинаре"}), 409
@@ -316,13 +366,14 @@ def get_chat(name):
 
 @app.post("/api/investigations/<name>/transcribe")
 def start_transcribe(name):
-    from ..investigation import Investigation
-    from ..webinar import transcribe_inv
+    """Сразу не расшифровываем: днём whisper мешает записи эфиров. Только постановка в ночную очередь (webinar.night_loop)."""
     d = _inv_dir(name)
-    st = _read_json(d / _rel() / "transcript_state.json") or {}
-    if st.get("status") == "running":
+    st_p = d / _rel() / "state.json"
+    st = _read_json(st_p) or {}
+    if (_read_json(d / _rel() / "transcript_state.json") or {}).get("status") == "running":
         return jsonify({"ok": False, "error": "Расшифровка уже идёт"}), 409
-    agent.submit(transcribe_inv(Investigation(d), _rel()))
+    st["night_transcribe"] = True
+    st_p.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
     return jsonify({"ok": True})
 
 
@@ -332,6 +383,98 @@ def build_miro(name):
     if not miro.enabled():
         return jsonify({"ok": False, "error": "Miro не подключён: нет MIRO_TOKEN в .env"}), 400
     miro.build_async(_inv_dir(name))  # в фоне: панель видит «building» в miro.json
+    return jsonify({"ok": True})
+
+
+@app.get("/api/insights")
+def get_insights():
+    """Страница «Анализ»: последний отчёт (или выбранный ?id=), список отчётов, идёт ли сбор."""
+    login = auth.current_login() or DEFAULT_OWNER
+    ids = insights.reports(login)
+    rid = request.args.get("id") or (ids[0] if ids else "")
+    if rid and rid not in ids:
+        abort(404)
+    from .. import llm
+    return jsonify({"running": insights.is_running(login), "has_key": bool(insights.api_key()), "provider": llm.provider(), "ids": ids,
+                    "can_set_key": login == DEFAULT_OWNER, "report": insights.load(login, rid) if rid else None})
+
+
+@app.get("/api/seo")
+def get_seo():
+    """SEO участника: темы, запросы из подсказок, сравнение направлений, взлетающие, план П1–П3."""
+    login = auth.current_login() or DEFAULT_OWNER
+    return jsonify({**seo.overview(login), "can_set_oko": False})
+
+
+@app.post("/api/seo/collect")
+def seo_collect():
+    return jsonify({"ok": seo.start(auth.current_login() or DEFAULT_OWNER)})
+
+
+@app.get("/api/creatives")
+def get_creatives():
+    """Креативы — рекламные блоки с vc.ru, Дзена, Mail.ru… (общие для всех участников)."""
+    return jsonify(creatives.overview(request.args.get("only", "")))
+
+
+@app.post("/api/creatives/run")
+def run_creatives():
+    agent.submit(creatives.run_once())
+    return jsonify({"ok": True})
+
+
+@app.get("/creatives/img/<path:fname>")
+def creative_img(fname):
+    return send_from_directory(creatives.IMG, fname)
+
+
+@app.post("/api/seo/mine")
+def seo_mine():
+    return jsonify({"ok": seo.start_mine(auth.current_login() or DEFAULT_OWNER)})
+
+
+
+@app.post("/api/seo/ai")
+def seo_ai_run():
+    from .. import seo_ai
+    return jsonify({"ok": seo_ai.start(auth.current_login() or DEFAULT_OWNER)})
+
+
+@app.get("/api/seo/ai/<rid>")
+def seo_ai_get(rid):
+    from .. import seo_ai
+    return jsonify(seo_ai.load(auth.current_login() or DEFAULT_OWNER, rid if rid.replace("_", "").replace("-", "").isdigit() else None))
+
+
+@app.post("/api/seo/seeds")
+def seo_seeds():
+    return jsonify({"ok": True, "seeds": seo.save_seeds(auth.current_login() or DEFAULT_OWNER,
+                                                         request.get_json(force=True).get("text") or "")})
+
+
+@app.post("/api/seo/status")
+def seo_status():
+    b = request.get_json(force=True)
+    return jsonify({"ok": seo.set_status(auth.current_login() or DEFAULT_OWNER, b.get("id", ""), b.get("status", ""))})
+
+
+@app.post("/api/insights/run")
+def run_insights():
+    login = auth.current_login() or DEFAULT_OWNER
+    if not insights.is_running(login):
+        threading.Thread(target=insights.run, args=(login,), daemon=True).start()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/insights/key")
+def set_insights_key():
+    """Ключ Claude из панели: только главный участник, обратно не отдаётся."""
+    key = (request.get_json(force=True).get("key") or "").strip()
+    if (auth.current_login() or DEFAULT_OWNER) != DEFAULT_OWNER:
+        abort(403)
+    if not (key.startswith("sk-ant-") or key.startswith("sk-or-")):
+        return jsonify({"ok": False, "error": "Ключ начинается с sk-ant- (Claude) или sk-or-v1- (OpenRouter)"}), 400
+    insights.save_key(key)
     return jsonify({"ok": True})
 
 

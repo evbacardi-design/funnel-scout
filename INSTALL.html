@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разведчик воронок — как установить</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6a65; --line: #e4e2db;
+    --accent: #2f5d50; --accent-soft: #e6efeb; --warn: #8a5a00; --warn-soft: #fbf3e0; --bad: #9b2c2c; --bad-soft: #fbeaea;
+    --code: #f0efea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --card: #1f1f1c; --ink: #ecebe6; --muted: #a09f98; --line: #34332e;
+      --accent: #8cc4b0; --accent-soft: #23312c; --warn: #e3b75b; --warn-soft: #2f2817; --bad: #f09a9a; --bad-soft: #352020;
+      --code: #2a2a26;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 17px/1.6 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 48px 22px 80px; }
+  header h1 { font-size: 38px; line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.5px; }
+  header p.lead { font-size: 19px; color: var(--muted); margin: 0 0 26px; }
+  nav.toc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 22px; margin-bottom: 34px; }
+  nav.toc b { display: block; margin-bottom: 6px; }
+  nav.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 30px; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  h2 { font-size: 26px; margin: 48px 0 14px; display: flex; gap: 12px; align-items: baseline; }
+  h2 .n { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--card);
+          font-size: 17px; display: inline-flex; align-items: center; justify-content: center; position: relative; top: -3px; }
+  h3 { font-size: 19px; margin: 26px 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; margin: 14px 0; }
+  .note { border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 12px 12px 0; padding: 12px 18px; margin: 14px 0; }
+  .warn { border-left: 4px solid var(--warn); background: var(--warn-soft); border-radius: 0 12px 12px 0; padding: 12px 18px; margin: 14px 0; }
+  .bad { border-left: 4px solid var(--bad); background: var(--bad-soft); border-radius: 0 12px 12px 0; padding: 12px 18px; margin: 14px 0; }
+  code { background: var(--code); border-radius: 6px; padding: 1px 6px; font: 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  pre { background: var(--code); border-radius: 10px; padding: 14px 112px 14px 16px; overflow-x: auto; margin: 10px 0; position: relative; }
+  pre code { background: none; padding: 0; white-space: pre; }
+  .copy { position: absolute; top: 8px; right: 8px; font: 13px/1 inherit; padding: 6px 10px; border-radius: 8px;
+          border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  .copy:hover { border-color: var(--accent); }
+  .say { font-size: 20px; font-weight: 600; background: var(--accent-soft); border-radius: 12px; padding: 14px 18px; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 16px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 14px; }
+  .tag { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+  .tag.opt { background: var(--code); color: var(--muted); }
+  .tabs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .tabs .card { margin: 0; }
+  .tabs .card b { display: block; margin-bottom: 4px; }
+  ul.check { list-style: none; padding-left: 0; }
+  ul.check li { padding-left: 30px; position: relative; margin: 6px 0; }
+  ul.check li::before { content: "☐"; position: absolute; left: 4px; color: var(--accent); }
+  .os { display: flex; gap: 8px; margin: 8px 0 0; }
+  .os button { font: inherit; font-size: 15px; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  .os button.on { background: var(--accent); color: var(--card); border-color: var(--accent); }
+  [data-os] { display: none; } [data-os].on { display: block; }
+  footer { margin-top: 60px; color: var(--muted); font-size: 15px; border-top: 1px solid var(--line); padding-top: 18px; }
+  a { color: var(--accent); }
+  @media (max-width: 640px) { header h1 { font-size: 30px; } nav.toc ol { columns: 1; } h2 { font-size: 22px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>🕵️ Разведчик воронок<br>как установить и пользоваться</h1>
+  <p class="lead">Агент — «тайный покупатель». Он сам проходит воронки онлайн-школ: лендинг → заявка → Telegram-бот →
+  письма → вебинар. Всё сохраняет в разведку: страницы, переписку, лид-магниты, записи и расшифровки эфиров, цены,
+  банки и схему пути клиента. Ставится одной командой как навык (скилл) для Claude Code. Дальше Claude сам ведёт вас
+  по шагам.</p>
+</header>
+
+<nav class="toc">
+  <b>Содержание</b>
+  <ol>
+    <li><a href="#need">Что понадобится</a></li>
+    <li><a href="#claude">Установить Claude Code</a></li>
+    <li><a href="#skill">Поставить скилл</a></li>
+    <li><a href="#start">Запустить сборку</a></li>
+    <li><a href="#accounts">Аккаунты агента</a></li>
+    <li><a href="#server">Сервер и панель</a></li>
+    <li><a href="#check">Проверка «всё своё»</a></li>
+    <li><a href="#links">Первая разведка: какие ссылки давать</a></li>
+    <li><a href="#panel">Что есть в панели</a></li>
+    <li><a href="#daily">Как вести агента дальше</a></li>
+    <li><a href="#rules">Правила</a></li>
+    <li><a href="#faq">Частые вопросы</a></li>
+  </ol>
+</nav>
+
+<h2 id="need"><span class="n">1</span>Что понадобится</h2>
+<p>У каждого свой агент: свой Telegram, своя почта, свой сервер, своя панель. Чужие и общие аккаунты не подойдут.
+Пока все четыре обязательных пункта не готовы, Claude дальше установки не пойдёт.</p>
+<table>
+  <tr><th>Что</th><th>Зачем</th><th></th></tr>
+  <tr><td><b>Отдельная почта Gmail</b> для агента + «пароль приложения»</td><td>Регистрации в школах, письма воронок</td><td><span class="tag">обязательно</span></td></tr>
+  <tr><td><b>Отдельный номер</b> и Telegram-аккаунт на нём</td><td>Боты и каналы школ</td><td><span class="tag">обязательно</span></td></tr>
+  <tr><td><b>Ключи Telegram</b> (api_id, api_hash) с my.telegram.org</td><td>Чтобы агент вошёл в свой Telegram</td><td><span class="tag">обязательно</span></td></tr>
+  <tr><td><b>Сервер (VPS)</b>: Ubuntu 24.04, 4 ядра, 6–8 ГБ памяти, от 100 ГБ диска</td><td>Агент работает круглосуточно: воронки длятся днями</td><td><span class="tag">обязательно</span></td></tr>
+  <tr><td><b>Адрес панели</b>: свой домен или бесплатный <code>1-2-3-4.sslip.io</code> (цифры IP сервера через дефисы)</td><td>Сайт, где вы и команда смотрите разведки</td><td><span class="tag">обязательно</span></td></tr>
+  <tr><td>Имя персоны, например «Анна Смирнова»</td><td>Так агент подписывается в формах</td><td><span class="tag">обязательно</span></td></tr>
+  <tr><td>Токен Miro</td><td>Схема пути клиента на доске</td><td><span class="tag opt">по желанию</span></td></tr>
+  <tr><td>Google Диск через rclone</td><td>Видео эфиров хранятся там, а не на сервере</td><td><span class="tag opt">по желанию</span></td></tr>
+  <tr><td>Ключ Anthropic (<code>sk-ant-…</code>) или OpenRouter (<code>sk-or-v1-…</code>)</td><td>Еженедельный ИИ-анализ воронок и SEO, около 1–2 $ за отчёт</td><td><span class="tag opt">по желанию</span></td></tr>
+</table>
+<div class="warn">Если в вашей стране блокируется Telegram, сервер нужен в другой стране, например в Нидерландах. Иначе агент не подключится к Telegram.</div>
+
+<h2 id="claude"><span class="n">2</span>Установить Claude Code</h2>
+<p>Claude Code — программа, через которую Claude работает на вашем компьютере. Скачайте её с сайта
+<a href="https://claude.com/claude-code" target="_blank" rel="noopener">claude.com/claude-code</a>. Подойдёт приложение
+для Windows или Mac, расширение для VS Code или терминал. Понадобится подписка Claude (Pro или Max).</p>
+<p>Ещё нужен <b>Git</b>, чтобы скачать скилл одной командой: <a href="https://git-scm.com/downloads" target="_blank" rel="noopener">git-scm.com</a>.
+Можно обойтись без него, см. вариант «Без Git» ниже.</p>
+
+<h2 id="skill"><span class="n">3</span>Поставить скилл</h2>
+<p>Скилл — папка с инструкциями и готовым кодом агента. Её нужно положить в папку скиллов Claude:
+<code>~/.claude/skills/funnel-scout</code>. Откройте терминал (на Windows — «Git Bash» или PowerShell) и выполните команду:</p>
+<div class="os" role="tablist">
+  <button class="on" data-pick="mac">Mac / Linux / Git Bash</button>
+  <button data-pick="win">Windows PowerShell</button>
+  <button data-pick="zip">Без Git</button>
+</div>
+<div data-os="mac" class="on">
+<pre><code>git clone https://github.com/evbacardi-design/funnel-scout ~/.claude/skills/funnel-scout</code></pre>
+</div>
+<div data-os="win">
+<pre><code>git clone https://github.com/evbacardi-design/funnel-scout "$env:USERPROFILE\.claude\skills\funnel-scout"</code></pre>
+</div>
+<div data-os="zip">
+<ol>
+  <li>Откройте <a href="https://github.com/evbacardi-design/funnel-scout" target="_blank" rel="noopener">github.com/evbacardi-design/funnel-scout</a> → зелёная кнопка <b>Code</b> → <b>Download ZIP</b>.</li>
+  <li>Распакуйте архив. Получится папка <code>funnel-scout-main</code>.</li>
+  <li><b>Переименуйте</b> её в <code>funnel-scout</code>. Внутри неё сразу должен лежать файл <code>SKILL.md</code>, а не ещё одна папка.</li>
+  <li>Положите папку сюда: Windows — <code>C:\Users\ВАШЕ_ИМЯ\.claude\skills\</code>, Mac — <code>~/.claude/skills/</code>
+  (папка скрытая: в Finder нажмите <code>Cmd+Shift+.</code>). Если папки <code>skills</code> нет, создайте её.</li>
+</ol>
+</div>
+<div class="note"><b>Как проверить:</b> откройте Claude Code и спросите «какие у тебя есть скиллы?». В списке должен быть
+<b>funnel-scout</b>. Если его нет, перезапустите Claude Code и проверьте, что путь заканчивается на <code>…/skills/funnel-scout/SKILL.md</code>.</div>
+<p><b>Обновить скилл</b>, когда автор выпустит новую версию:</p>
+<pre><code>cd ~/.claude/skills/funnel-scout &amp;&amp; git pull</code></pre>
+
+<h2 id="start"><span class="n">4</span>Запустить сборку</h2>
+<p>Создайте пустую папку для проекта, например <code>Документы/Разведчик</code>. Откройте её в Claude Code и напишите:</p>
+<div class="say">Собери мне разведчика воронок</div>
+<p>Claude прочитает скилл и поведёт по шагам. Порядок такой:</p>
+<ol>
+  <li>Объяснит правила: что агент делает и чего не делает никогда.</li>
+  <li>По одному блоку спросит, что у вас уже есть. Подскажет, где взять недостающее.</li>
+  <li>Скопирует код агента в вашу папку и подготовит файл настроек <code>.env</code>. <b>Секреты вписываете вы сами</b>,
+  в чат их не отправляйте.</li>
+  <li>Поднимет сервер, панель и HTTPS.</li>
+  <li>Поможет агенту войти в Telegram и проведёт первую разведку вместе с вами.</li>
+</ol>
+<div class="note">Вы не программист? Ничего страшного. Скилл рассчитан как раз на это: Claude объясняет простыми словами,
+что происходит и что нужно от вас.</div>
+
+<h2 id="accounts"><span class="n">5</span>Аккаунты агента — делаете вы</h2>
+<h3>📧 Почта</h3>
+<ol>
+  <li>Заведите новый Gmail только для агента.</li>
+  <li>Аккаунт Google → «Безопасность» → включите <b>двухэтапную проверку</b>.</li>
+  <li>Там же откройте <b>«Пароли приложений»</b> → создайте пароль. Google покажет 16 букв: это пароль для агента.
+  Ваш основной пароль агенту не нужен.</li>
+</ol>
+<h3>📱 Номер и Telegram</h3>
+<ol>
+  <li>Отдельная SIM-карта или виртуальный номер, на котором можно получить SMS.</li>
+  <li>Зарегистрируйте на нём Telegram с именем персоны.</li>
+  <li>С этого аккаунта зайдите на <a href="https://my.telegram.org" target="_blank" rel="noopener">my.telegram.org</a> → <b>API development tools</b> → создайте приложение.
+  Получите <code>api_id</code> (число) и <code>api_hash</code> (строка). Это ключи агента, никому их не передавайте.</li>
+</ol>
+<h3>🖥 Сервер</h3>
+<p>Подойдёт любой хостинг с VPS на Ubuntu 24.04: 4 ядра, 6–8 ГБ памяти, от 100 ГБ диска. Claude попросит
+SSH-доступ <b>по ключу</b> (без пароля) и сам всё установит: Chrome, ffmpeg, nginx, HTTPS, службу агента.</p>
+
+<h2 id="server"><span class="n">6</span>Сервер и панель — делает Claude</h2>
+<ul>
+  <li>Устанавливает всё нужное одним скриптом <code>deploy/setup_server.sh</code>.</li>
+  <li>Кладёт код в <code>/opt/scout</code> и запускает агента службой: он работает круглосуточно и сам поднимается после перезагрузки.</li>
+  <li>Открывает панель по HTTPS на вашем адресе.</li>
+  <li><b>Вход в Telegram:</b> на телефон агента придёт код, вы называете его Claude. Это делается один раз.</li>
+  <li>Создаёт логины для вас и команды. Пароль печатается один раз, сохраните его.</li>
+</ul>
+<div class="warn">Агент живёт <b>только на сервере</b>. Не запускайте его ещё и на компьютере: у Telegram одна сессия,
+второй запуск выбьет аккаунт агента.</div>
+
+<h2 id="check"><span class="n">7</span>Проверка: всё своё и всё работает</h2>
+<ul class="check">
+  <li>В панели внизу слева Telegram зелёный, видно имя аккаунта агента.</li>
+  <li>Почта подключена: в панели нет ошибки IMAP.</li>
+  <li>Служба на сервере работает: <code>systemctl is-active scout</code> → <code>active</code>.</li>
+  <li>Панель открывается по <code>https://…</code>, вы входите своим логином и видите пустой список разведок.</li>
+</ul>
+
+<h2 id="links"><span class="n">8</span>Первая разведка: какие ссылки давать</h2>
+<p>Вставьте ссылку в поле вверху панели и нажмите «Разведать». Главное — дать ссылку <b>в воронку</b>, а не на главную страницу школы.</p>
+<table>
+  <tr><th></th><th>Ссылка</th><th>Что будет</th></tr>
+  <tr><td>❌</td><td><code>https://school.ru/</code></td><td>Агент сохранит главную и, скорее всего, заполнит форму «созвон с отделом продаж». Воронки не будет.</td></tr>
+  <tr><td>✅</td><td><code>https://school.ru/webinar-ai?utm_source=…</code></td><td>Агент зарегистрируется на вебинар, придёт в бота, соберёт прогрев и письма, запишет эфир, нарисует схему.</td></tr>
+  <tr><td>✅</td><td><code>https://t.me/school_bot?start=…</code></td><td>Отдельная разведка бота: агент нажмёт /start и пойдёт по цепочке.</td></tr>
+  <tr><td>✅</td><td><code>https://t.me/school_channel</code></td><td>Агент вступит в канал и соберёт посты и ссылки из них.</td></tr>
+</table>
+<p>Где брать хорошие ссылки: в рекламе (рилсы, таргет, посевы), в шапке профиля эксперта, в закреплённом посте
+канала, во вкладке «🎯 Креативы» вашей панели.</p>
+<p>Через 1–3 минуты в разведке появятся скриншоты лендинга (компьютер и телефон), заполненная форма и первые
+сообщения бота. Дальше агент действует сам: отвечает боту, читает письма, приходит на эфиры к началу.</p>
+
+<h2 id="panel"><span class="n">9</span>Что есть в панели</h2>
+<div class="tabs">
+  <div class="card"><b>🔍 Разведки</b>Хронология каждой воронки: лендинг, заявка, бот, письма, лид-магниты, эфиры с видео, чатом и расшифровкой. Кнопка «Открыть схему» ведёт в Miro.</div>
+  <div class="card"><b>🏦 Банки</b>Какие банки, рассрочки и платёжные сервисы подключают школы: ТОП по рынку и по каждой школе. Обновляется каждый день.</div>
+  <div class="card"><b>🎯 Креативы</b>Реклама рынка с vc.ru, Дзена, Mail.ru и других площадок: категории (ИИ, инфобиз, товарка…) и даты. Агент на рекламу не нажимает.</div>
+  <div class="card"><b>🔎 SEO</b>Что ищут люди (подсказки Яндекса и Google), что спрашивают зрители на эфирах конкурентов, что растёт. Есть ИИ-разбор.</div>
+  <div class="card"><b>📊 Анализ</b>Раз в неделю ИИ разбирает цепочки вокруг эфиров: когда и как зовут, когда продают. Нужен ключ Anthropic или OpenRouter.</div>
+  <div class="card"><b>📘 Инструкция</b>Как давать ссылки и пользоваться разведчиком. Для новых участников команды.</div>
+</div>
+
+<h2 id="daily"><span class="n">10</span>Как вести агента дальше</h2>
+<p>Откройте папку проекта в Claude Code и пишите обычными словами, например:</p>
+<ul>
+  <li>«Почему не записался вебинар в разведке school.ru?»</li>
+  <li>«Агент не нашёл бота, разберись»</li>
+  <li>«Добавь в панель участника Маша»</li>
+  <li>«Эта воронка важная, не пропусти ни одного эфира»</li>
+  <li>«Выложи исправление, когда сервер освободится»</li>
+  <li>«Что мне ещё нужно настроить?»</li>
+</ul>
+<p>Claude смотрит хронологию разведки и лог сервера, исправляет код и выкладывает его <b>только когда не идут эфиры</b>:
+перезапуск оборвал бы запись. Каждое новое наблюдение о воронках он записывает в <code>CLAUDE.md</code> вашего проекта.
+Так агент со временем становится умнее.</p>
+
+<h2 id="rules"><span class="n">11</span>Правила</h2>
+<div class="bad"><b>Агент никогда не платит.</b> На страницах оплаты он ничего не вводит и ничего не нажимает. По
+умолчанию он открывает ссылки оплаты, чтобы сохранить цены, рассрочку и банки (<code>SCOUT_OFFERS=1</code>). На
+GetCourse сам переход создаёт <b>неоплаченный</b> заказ на агента. Если вас это не устраивает, поставьте
+<code>SCOUT_OFFERS=0</code>: ссылки будут только записываться.</div>
+<ul>
+  <li>Только публичные воронки: бесплатные вебинары, лид-магниты, рассылки.</li>
+  <li>Записи, расшифровки и чаты — <b>только для внутреннего анализа</b>. Не публикуйте и не перепродавайте чужой контент.
+  В чатах эфиров есть данные других людей: не распространяйте их.</li>
+  <li>Персона агента — ваши собственные отдельные почта, номер и Telegram.</li>
+  <li>Одна разведка — одна заявка. Повторную заявку делайте только осознанно.</li>
+  <li>На рекламу конкурентов агент не нажимает, капчи не решает.</li>
+  <li>Секреты (пароли, ключи) — только в файле <code>.env</code> на сервере. Если случайно отправили ключ в чат, смените его.</li>
+</ul>
+
+<h2 id="faq"><span class="n">12</span>Частые вопросы</h2>
+<h3>Сколько это стоит?</h3>
+<p>Сервер — от 15–30 $ в месяц. SIM-карта для агента — разово. Подписка Claude — для работы с Claude Code. ИИ-анализ по
+желанию, около 1–2 $ за отчёт. Сам код бесплатный (лицензия MIT).</p>
+<h3>Сколько эфиров агент пишет одновременно?</h3>
+<p>До трёх комнат в очереди. Важные воронки идут вне очереди: скажите Claude «эта воронка важная». На сервере с 6 ГБ памяти
+не ставьте больше 4–5 эфиров на одно время.</p>
+<h3>Можно работать командой?</h3>
+<p>Да. У каждого участника свой логин и свои разведки. Если участник даёт воронку, которую уже прошёл другой, агент не
+идёт в неё второй раз, а показывает готовую разведку. Можно сделать и общий командный аккаунт.</p>
+<h3>Эфир идёт в Zoom</h3>
+<p>Агент записывает Zoom через веб-клиент. Если при регистрации Zoom есть капча «Я не робот», зарегистрируйте почту
+агента сами и дайте ему личную ссылку кнопкой «🎥 Зайти на эфир по ссылке».</p>
+<h3>Что-то не получилось</h3>
+<p>Напишите Claude в папке проекта, что именно: «не записал эфир», «не нашёл бота», «панель не открывается». В скилле
+есть разбор частых случаев, он начнёт с хронологии разведки.</p>
+
+<footer>
+  Скилл и код: <a href="https://github.com/evbacardi-design/funnel-scout" target="_blank" rel="noopener">github.com/evbacardi-design/funnel-scout</a> ·
+  автор — <a href="https://t.me/ev_bacardi" target="_blank" rel="noopener">@ev_bacardi</a> · лицензия MIT.<br>
+  Вы отвечаете за то, как используете инструмент: соблюдайте правила площадок и законы своей страны.
+</footer>
+</div>
+
+<script>
+  document.querySelectorAll('pre').forEach(pre => {
+    const b = document.createElement('button');
+    b.className = 'copy'; b.textContent = 'Копировать';
+    b.onclick = () => {
+      const t = pre.querySelector('code').innerText;
+      const done = () => { b.textContent = 'Скопировано ✓'; setTimeout(() => b.textContent = 'Копировать', 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, () => {});
+      else { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); done(); }
+    };
+    pre.appendChild(b);
+  });
+  document.querySelectorAll('[data-pick]').forEach(btn => btn.onclick = () => {
+    document.querySelectorAll('[data-pick]').forEach(x => x.classList.toggle('on', x === btn));
+    document.querySelectorAll('[data-os]').forEach(x => x.classList.toggle('on', x.dataset.os === btn.dataset.pick));
+  });
+  if (/Win/.test(navigator.platform)) document.querySelector('[data-pick="win"]').click();
+</script>
+</body>
+</html>

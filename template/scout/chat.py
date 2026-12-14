@@ -1,7 +1,7 @@
 """Чат вебинара: собираем сообщения из всего, что комната присылает браузеру.
 
 Источники (сырые, пишет Recorder в папку эфира):
-- events.jsonl — Server-Sent Events комнаты (своя платформа школа-X: тип «msg»)
+- events.jsonl — Server-Sent Events комнаты (своя платформа школа-M: тип «msg»)
 - ws.jsonl     — кадры WebSocket (Bizon365 и большинство вебинарных комнат)
 - xhr.jsonl    — JSON-ответы на опросы сервера (GetCourse и др.)
 
@@ -47,6 +47,12 @@ def extract(obj, recv_ts: float | None = None, out: list | None = None) -> list[
     """Все «сообщения чата» внутри произвольного JSON."""
     out = [] if out is None else out
     if isinstance(obj, list):
+        # Bizon365: сообщение — простой список ["message", автор, текст, роль, id, время в мс, …], без имён полей
+        if len(obj) >= 6 and obj[0] == "message" and isinstance(obj[1], str) and isinstance(obj[2], str):
+            if obj[2].strip() and len(obj[2]) < 3000:
+                out.append({"ts": _time(obj[5]), "author": obj[1].replace("+", " ").strip(), "text": obj[2].strip(),
+                            "staff": obj[3] not in ("guest", "user", "viewer", "")})
+            return out
         for x in obj:
             extract(x, recv_ts, out)
     elif isinstance(obj, dict):

@@ -5,3 +5,5 @@ telethon>=1.36
 yt-dlp>=2025.1
 imageio-ffmpeg>=0.5
 faster-whisper>=1.1
+anthropic>=2.4
+pytrends>=4.9

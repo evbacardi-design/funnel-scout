@@ -63,6 +63,28 @@ def _price_score(label: str | None) -> float:
     return -3         # рядом цена — платный тариф, иначе создадим заказ на агента
 
 
+# Кнопки, которые открывают окно с формой: одинаковые формы GetCourse в двух окнах, и только кнопка говорит, куда
+# поведёт заявка (школа-R: «Telegram» → #popup:embedcode, «MAX» → #popup:embedcode1; агент взял MAX)
+OPENER_JS = r"""el => {
+  const hook = el.closest('[data-tooltip-hook]')?.dataset.tooltipHook;
+  const succ = (el.closest('form')?.getAttribute('data-success-url') || el.getAttribute?.('data-success-url') || '');
+  if (!hook) return succ;
+  return succ + ' ' + [...document.querySelectorAll(`a[href="${hook}"]`)].map(a => [a.innerText, a.getAttribute('aria-label'),
+    a.getAttribute('title'), ...[...a.querySelectorAll('img')].map(i => (i.alt || '') + ' ' + (i.src || ''))].join(' ')).join(' ');
+}"""
+TG_OPENER = re.compile(r"telegram|телеграм|t\.me|tg:|\btg\b", re.I)
+OTHER_OPENER = re.compile(r"\bmax\b|(?<![а-яё])макс(?![а-яё])|max\.ru|vk\.(com|me)|вконтакте|(?<![а-яё])вк(?![а-яё])|whatsapp|ватсап|viber", re.I)
+
+
+def _opener_score(text: str) -> float:
+    """Окно открывает кнопка «Telegram» — берём эту форму, «MAX / ВК» — в последнюю очередь (нам нужен Telegram-бот)."""
+    if TG_OPENER.search(text or ""):
+        return 4
+    if OTHER_OPENER.search(text or ""):
+        return -4
+    return 0
+
+
 async def _rank_forms(page: Page) -> list[tuple[Frame, Locator, float, str | None]]:
     """Формы заявки (в странице и во фреймах-виджетах GetCourse), лучшие первыми."""
     out = []
@@ -76,7 +98,11 @@ async def _rank_forms(page: Page) -> list[tuple[Frame, Locator, float, str | Non
                     continue  # нет ни email, ни телефона — это не заявка (поиск, подписка на сайте и т.п.)
                 handle = await form.element_handle() if frame == page.main_frame else await frame.frame_element()
                 label = await page.evaluate(NEAREST_PRICE_JS, handle)
-                out.append((frame, form, score + _price_score(label), label))
+                try:
+                    opener = await page.evaluate(OPENER_JS, handle)
+                except Exception:
+                    opener = ""
+                out.append((frame, form, score + _price_score(label) + _opener_score(opener), label))
         except Exception:
             continue  # фрейм перезагрузился, пока мы его читали
     return sorted(out, key=lambda x: -x[2])
@@ -164,13 +190,13 @@ async def open_lazy_form(page: Page) -> bool:
 
 
 # Ссылки «к боту» через сайт школы (не прямые t.me): …/bot, …/tg, …/telegram, GetCourse /opentelegram/…
-# Последний кусок адреса — «bot» как слово: /bot, /bot_promo, /kripta-bot, /tgbot (школа-F: кнопки-
-# картинки без текста ведут на school.example/bot_promo; школа-S — /tlgrm (class tg-btn); рядом bot_max и vkbot_… — их отсекает OTHER_MESSENGER)
+# Последний кусок адреса — «bot» как слово: /bot, /bot_cryptosphere, /kripta-bot, /tgbot (школа-P: кнопки-
+# картинки без текста ведут на школа-T/bot_cryptosphere; школа-Z — /tlgrm (class tg-btn); рядом bot_max и vkbot_… — их отсекает OTHER_MESSENGER)
 BOT_HOP = re.compile(r"/(?:[\w-]*[_-])?(bot|tgbot|tg|tlg|tlgrm|tgrm|tgram|telegram|telegram_bot|tg_bot)(?:[_-][\w-]*)?/?(\?|#|$)|/opentelegram/", re.I)
 BOT_TEXT = re.compile(r"подключ\w*\s+бот|перейти\s+в\s+(бот|telegram|телеграм)|в\s+телеграм|telegram", re.I)
 OTHER_MESSENGER = re.compile(r"bot_max|max\.ru|/max\b|vkbot|vk\.(com|me)|whatsapp|wa\.me|viber", re.I)
 
-SUBMIT_TEXT = re.compile(r"отправ|зарегистр|участ|получить|записат|забрать|хочу|далее|продолж|войти|подписат", re.I)
+SUBMIT_TEXT = re.compile(r"отправ|зарегистр|регистрац|участ|получить|записат|забрать|хочу|далее|продолж|войти|подписат", re.I)
 # Форма отправилась и ответила на месте, без перехода
 THANKS_RX = re.compile(r"спасибо|форма отправлена|заявка (принята|отправлена)|вы (успешно )?зарегистрирован|"
                        r"регистрация (прошла|завершена)|проверьте (почту|e-?mail)|мы (свяжемся|отправили)", re.I)
@@ -206,7 +232,10 @@ async def _dismiss_overlays(page: Page):
 async def _click_submit(page: Page, submit: Locator):
     """Обычный клик (Playwright проверит, что кнопку ничего не перекрывает); перекрыта — убираем баннеры и
     пробуем снова; не вышло — жмём кнопку напрямую из кода страницы."""
-    await submit.scroll_into_view_if_needed(timeout=5000)
+    try:  # прокрутка — только помощь: не успела (сервер занят эфирами, кнопка в окне поверх) — жмём всё равно
+        await submit.scroll_into_view_if_needed(timeout=5000)
+    except Exception:
+        pass
     await page.wait_for_timeout(1500)
     await _dismiss_overlays(page)  # баннеры часто появляются с задержкой или при прокрутке к форме
     try:
@@ -241,7 +270,8 @@ async def _submit_button(form: Locator) -> Locator:
         for i in range(await loc.count()):
             if await loc.nth(i).is_visible():
                 return loc.nth(i)
-    buttons = form.locator("button, a.btn, [role=button]")
+    # Кнопка-ссылка конструктора: <a class="ez-button">Регистрация</a> (школа-N: <button> в форме нет вовсе)
+    buttons = form.locator("button, a.btn, [role=button], a[class*=button], a[class*=btn], [class*=submit]")
     for i in range(await buttons.count()):
         b = buttons.nth(i)
         if await b.is_visible() and SUBMIT_TEXT.search(await b.inner_text() or ""):
@@ -280,14 +310,17 @@ async def _fill_phone(page: Page | Frame, form: Locator, loc: Locator, phone: st
         return
     await loc.focus()  # не click: поле может частично перекрывать шапка сайта, а печатаем всё равно в фокус
     value = await loc.input_value()
-    hint = f"{value} {await loc.get_attribute('placeholder') or ''}"
-    code_only = re.fullmatch(r"\s*\+\d{1,3}\s*", value or "")
-    # Повторный ввод (комната Bizon просит телефон снова) дописывал номер к старому: «+7900…7900…» — стираем.
-    # Остаётся только чистый код страны из маски («+7»); с «+» в начале intl-tel-input сам ставит страну по номеру
-    if value and not code_only:
-        await loc.fill("")
-        hint = await loc.get_attribute("placeholder") or ""
-    await loc.press_sequentially(national if code_only or "+" in hint else "+" + digits, delay=60)
+    placeholder = await loc.get_attribute("placeholder") or ""
+    # Код страны, который уже стоит в поле или в маске. Наш — дописываем номер без кода. ЧУЖОЙ (Bizon по IP сервера
+    # ставит +972: «+972 9775…» → «Поле заполнено неверно», агент 6 ч простоял у входа на лекцию) — стираем и вводим
+    # номер целиком с «+»: intl-tel-input сам переключит страну. Повторный ввод тоже стирает старое («+7900…7900…»)
+    vcode = re.fullmatch(r"\s*\+(\d{1,3})\s*", value or "")
+    if value and not (vcode and digits.startswith(vcode.group(1))):
+        await loc.fill("")  # чужой код страны или старый номер
+        vcode = None
+    code = vcode or re.match(r"\s*\+(\d{1,3})", placeholder)
+    own = bool(code) and digits.startswith(code.group(1))
+    await loc.press_sequentially(digits[len(code.group(1)):] if own else "+" + digits, delay=60)
 
 
 EXTRA_ANSWERS = [  # (подпись поля, варианты ответа) — первое совпадение
@@ -318,6 +351,20 @@ async def _fill(page: Page | Frame, form: Locator, persona: Persona) -> dict:
         t = f["type"]
         if t in ("hidden", "submit", "button") or f["name"].startswith("form-spec"):
             continue  # служебные поля и ловушки для ботов — не трогаем
+        # Ловушки для ботов (школа-A: data-antibot-protected, поля _hp_v / _hp_i — вне экрана, прозрачные, tabindex=-1).
+        # Агент вписал в _hp_v «Хочу разобраться в теме» — форма приняла его за бота: переход на «спасибо» с пустым cid={ID},
+        # ни бота, ни писем. Такие поля всегда оставляем пустыми
+        if re.search(r"(^|[_-])hp([_-]|$)|honeypot|bot_?trap|antibot|^_+[a-z]{0,3}$", f["name"] or "", re.I):
+            continue
+        if t not in ("checkbox", "radio") and f["tag"] != "select":
+            try:
+                trap = await loc.evaluate("""el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                    return el.getAttribute('aria-hidden') === 'true' || el.tabIndex < 0 || +s.opacity === 0
+                        || r.right < 0 || r.left < -1000 || r.width <= 2 || r.height <= 2; }""")
+            except Exception:
+                trap = False
+            if trap:
+                continue
         if t == "radio":
             radio_groups.setdefault(f["name"], {"title": f["title"] or f["name"], "items": []})["items"].append(f)
             continue
@@ -340,7 +387,7 @@ async def _fill(page: Page | Frame, form: Locator, persona: Persona) -> dict:
             continue
         if not f["visible"]:
             continue
-        # Поле только для чтения (вход на эфир школа-M: почта и телефон уже вписаны школой) — fill ждал бы 30 с
+        # Поле только для чтения (вход на эфир школа-B: почта и телефон уже вписаны школой) — fill ждал бы 30 с
         # и ронял весь вход в комнату. Оставляем как есть
         try:
             editable = await loc.is_editable(timeout=2000)
@@ -351,7 +398,7 @@ async def _fill(page: Page | Frame, form: Locator, persona: Persona) -> dict:
             continue
 
         value = None
-        if t == "email" or "mail" in key:
+        if t == "email" or "mail" in key or "почт" in key or re.search(r"эл\.?\s*адрес|электронн", key):
             value = persona.data["email"]
         elif t == "tel" or "phone" in key or "телефон" in key:
             await _fill_phone(page, form, loc, persona.data["phone"])
@@ -363,7 +410,7 @@ async def _fill(page: Page | Frame, form: Locator, persona: Persona) -> dict:
             value = persona.data["name"]
         elif t in ("text", "url", "number", "") or f["tag"] == "textarea":
             # Незнакомое поле («Компания», «Сайт компании», «Город»…) — правдоподобный случайный ответ,
-            # иначе обязательное поле роняет заявку (школа-K). Ответ пишется в persona.json
+            # иначе обязательное поле роняет заявку (школа-C). Ответ пишется в persona.json
             opts = next((v for k, v in EXTRA_ANSWERS if re.search(k, key, re.I)), None)
             if opts is None and t == "number":
                 opts = ["3", "5", "10"]
@@ -407,6 +454,15 @@ async def _submit_once(url: str, inv: Investigation, persona: Persona, name: str
         browser = await p.chromium.launch(headless=HEADLESS)
         ctx = await browser.new_context(**DESKTOP, locale="ru-RU")
         ctx.on("page", watch)  # успех может открыться в новой вкладке
+
+        async def gc_answer(r):  # ответ виджета GetCourse на заявку: «Forbidden» — школа заблокировала почту агента
+            if "block-public/process" in r.url:
+                try:
+                    if '"message":"Forbidden"' in (await r.text()):
+                        result["gc_forbidden"] = True
+                except Exception:
+                    pass
+        ctx.on("response", lambda r: asyncio.ensure_future(gc_answer(r)))
         page = await ctx.new_page()
         await page.goto(url, wait_until="domcontentloaded", timeout=60_000)
         try:
@@ -425,11 +481,17 @@ async def _submit_once(url: str, inv: Investigation, persona: Persona, name: str
             await browser.close()
             return result
         frame, form, _, result["price_label"] = ranked[skip]
+        # Вход на эфир не бывает за деньги: форма рядом с ценой на «странице эфира» — это продажа. Отправка создаст
+        # заказ на агента (школа-S: школа-S/sok2026 → «Заказ №6636 принят»)
+        if "checkin" in name and _price_score(result["price_label"]) < 0:
+            result["error"] = f"Рядом с формой цена ({result['price_label']}) — это продажа, а не вход на эфир. Не отправляю"
+            await browser.close()
+            return result
         if frame != page.main_frame:
             result["frame"] = frame.url  # форма во фрейме — например, виджет GetCourse
 
         await _reveal(page, form, frame)
-        # Форма так и не показалась — её попап ничем на странице не открывается (школа-F: две формы,
+        # Форма так и не показалась — её попап ничем на странице не открывается (школа-P: две формы,
         # «Занять место» открывает #popup, а выбранная лежала в #popup:embedcode1 без кнопки). Берём следующую
         for alt_frame, alt_form, _, alt_label in ranked[skip + 1:]:
             el = await frame.frame_element() if frame != page.main_frame else form
@@ -439,6 +501,17 @@ async def _submit_once(url: str, inv: Investigation, persona: Persona, name: str
             frame, form, result["price_label"] = alt_frame, alt_form, alt_label
             result["frame"] = frame.url if frame != page.main_frame else None
             await _reveal(page, form, frame)
+        # Окно на CSS:target (школа-A: форма в #kz6-popup, открывается сменой адреса на #kz6-popup) — кнопка
+        # «Зарегистрироваться» ведёт на якорь, а _reveal окно не открыл: поля невидимы, агент отметил только галочку
+        try:
+            if frame == page.main_frame and not await form.is_visible():
+                anchor = await form.evaluate("""f => { for (let e = f.parentElement; e; e = e.parentElement)
+                    if (e.id && document.querySelector('a[href="#' + CSS.escape(e.id) + '"]')) return e.id; return ''; }""")
+                if anchor:
+                    await page.evaluate("id => { location.hash = id; }", anchor)
+                    await page.wait_for_timeout(1500)
+        except Exception:
+            pass
         result["filled"] = await _fill(frame, form, persona)
         await page.screenshot(path=out / "filled.png")
 
@@ -515,6 +588,47 @@ async def _submit_once(url: str, inv: Investigation, persona: Persona, name: str
                 chain.append(b)
                 done.set()
 
+        if not chain:
+            # Скрипт «спасибо-страниц» (школа-F: thanks_pages[1] = '…/thanks1212', переход по времени эфира с name/email/phone
+            # в адресе — там кнопка бота с личной меткой). У агента переход не случился, Tilda показала «Спасибо» на месте — идём сами
+            try:
+                html = await page.content()
+            except Exception:
+                html = ""
+            thanks = re.findall(r"(?:thanks_pages\[\d\]|my_url\d?)\s*=\s*['\"](https?://[^'\"]+)['\"]", html)
+            if thanks:
+                from urllib.parse import quote
+                p = persona.data
+                q = "&".join(f"{k}={quote(str(v))}" for k, v in (("name", p.get("name")), ("email", p.get("email")),
+                                                                   ("phone", re.sub(r"\D", "", str(p.get("phone") or "")))) if v)
+                t_url = thanks[0] + ("&" if "?" in thanks[0] else "?") + q
+                result["thanks_page"] = t_url
+                hop = await ctx.new_page()
+                try:
+                    await hop.goto(t_url, wait_until="domcontentloaded", timeout=40_000)
+                except Exception:
+                    pass
+                try:
+                    await asyncio.wait_for(done.wait(), timeout=15)
+                except asyncio.TimeoutError:
+                    for fr in hop.frames:
+                        try:
+                            for t_href in await fr.eval_on_selector_all("a[href]", "els => els.map(e => e.href)"):
+                                if (classify(t_href, url) == "telegram" or "opentelegram" in t_href or BOT_HOP.search(t_href)) \
+                                        and not OTHER_MESSENGER.search(t_href):
+                                    await hop.goto(t_href, wait_until="domcontentloaded", timeout=20_000)
+                                    break
+                        except Exception:
+                            pass
+                    try:
+                        await asyncio.wait_for(done.wait(), timeout=10)
+                    except asyncio.TimeoutError:
+                        pass
+                if not done.is_set():
+                    result["bot_hunt"] = (result.get("bot_hunt") or []) + await click_hunt(ctx, done)
+                if not done.is_set() and (b := await bot_in_html(ctx)):
+                    chain.append(b)
+                    done.set()
         if not chain:
             # Перехода нет — но форма могла отправиться и показать «Спасибо» прямо на месте
             for pg in ctx.pages:
@@ -662,9 +776,23 @@ async def submit_form(url: str, inv: Investigation, persona: Persona, name: str 
     увела на оплату (платный тариф — создан заказ), пробуем следующую форму: нам нужна бесплатная ветка воронки.
     """
     from .magnets import is_payment
+    from .persona import fresh
     res = await _submit_once(url, inv, persona, name, 0)
+    if res.get("gc_forbidden") and not res.get("ok"):
+        # GetCourse ответил «Forbidden»: школа заблокировала основную почту агента (школа-F — аккаунт школы-F,
+        # школа-A). Повторяем с почтой-меткой: письма придут в тот же ящик, а для школы это новый человек.
+        # Метка сохраняется в persona.json разведки — чекины на эфиры пойдут с ней же
+        old = persona.data["email"]
+        persona.data["email"] = fresh(old)
+        persona.save()
+        inv.log_event(name.split("/")[0], "email_blocked",
+                      f"Школа отклонила заявку («Forbidden») — похоже, заблокировала почту {old}. Повторяю с {persona.data['email']} "
+                      "(письма придут в тот же ящик)")
+        res = await _submit_once(url, inv, persona, name, 0)
     tries = 1
-    while any(is_payment(u) for u in res.get("chain", [])) and tries < min(res.get("forms_total", 0), 3):
+    # Для входа на эфир другую форму не пробуем: если первая увела на оплату, вторая создаст ещё один заказ
+    while ("checkin" not in name and any(is_payment(u) for u in res.get("chain", []))
+           and tries < min(res.get("forms_total", 0), 3)):
         inv.log_event(name.split("/")[0], "paid_branch",
                       f"Форма вела на оплату (платный тариф{', ' + res['price_label'] if res.get('price_label') else ''}) "
                       f"— пробую другую форму на странице")

@@ -37,6 +37,33 @@
   button:hover, .btn:hover { border-color: var(--muted); text-decoration: none; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 550; }
   button.primary:disabled { opacity: .6; cursor: default; }
+  .insights-btn { width: 100%; margin-bottom: 12px; font-weight: 550; }
+  .seo-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .seo-topic { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; background: var(--bg); }
+  .seo-topic h4 { margin: 0 0 6px; font-size: 15px; }
+  .seo-topic select { margin-top: 8px; }
+  .seo-topic.done { opacity: .55; }
+  .seo-topic.p1 { border-left: 5px solid #2e9d5b; } .seo-topic.p2 { border-left: 5px solid #e0a800; } .seo-topic.p3 { border-left: 5px solid #d64545; }
+  .seo-pr { display: inline-block; padding: 1px 8px; border-radius: 10px; color: #fff; font-size: 12px; font-weight: 600; }
+  .seo-pr.p1 { background: #2e9d5b; } .seo-pr.p2 { background: #e0a800; } .seo-pr.p3 { background: #d64545; }
+  .seo-bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--accent); vertical-align: middle; margin-right: 6px; }
+  .seo-q { font-size: 13px; line-height: 1.6; }
+  .crea-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .crea { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; display: flex; flex-direction: column; }
+  .crea img { width: 100%; max-height: 260px; object-fit: contain; background: var(--bg); border-bottom: 1px solid var(--line); cursor: zoom-in; }
+  .crea .in { padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+  .crea .in b { font-size: 14px; }
+  .crea .meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .crea-tabs button.on { background: var(--accent); color: #fff; }
+  .md { line-height: 1.55; }
+  .md h2 { font-size: 18px; color: var(--text); text-transform: none; letter-spacing: 0; margin: 24px 0 10px; font-weight: 650; }
+  .md h2:first-child { margin-top: 0; }
+  .md h3 { font-size: 15px; margin: 16px 0 8px; }
+  .md ul { padding-left: 20px; margin: 8px 0; }
+  .md-scroll { overflow-x: auto; }
+  .md table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 13.5px; }
+  .md th, .md td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+  .md th { color: var(--muted); font-weight: 600; }
   .hint { color: var(--err); font-size: 13px; min-height: 0; }
 
   .activity { margin: -8px 0 20px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
@@ -114,7 +141,6 @@
   .tg-status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
   .tg-status .on .dot { background: var(--ok); }
   .tg-status a { cursor: pointer; }
-  .tg-status.author { border-top: 0; margin-top: 10px; padding-top: 0; font-size: 12px; }
   .live { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-left: 4px; vertical-align: 1px; }
 
   /* Чат с ботом */
@@ -188,6 +214,11 @@
 <div class="app">
   <aside>
     <div class="brand">Разведчик <span>воронок</span></div>
+    <button class="insights-btn" id="insightsBtn" onclick="select('insights')">📊 Анализ</button>
+    <button class="insights-btn" id="seoBtn" onclick="select('seo')">🔎 SEO</button>
+    <button class="insights-btn" id="creaBtn" onclick="select('creatives')">🎯 Креативы</button>
+    <button class="insights-btn" id="banksBtn" onclick="select('banks')">🏦 Банки</button>
+    <button class="insights-btn" id="guideBtn" onclick="select('guide')">📘 Инструкция</button>
     <form class="run" id="runForm">
       <input type="url" id="url" placeholder="Ссылка на лендинг или рилс" required>
       <button class="primary" id="runBtn">Разведать</button>
@@ -197,7 +228,6 @@
     <div class="list-title">Разведки</div>
     <div id="list"></div>
     <div class="tg-status" id="tgStatus"></div>
-    <div class="tg-status author">Автор скилла: <a href="https://t.me/ev_bacardi" target="_blank" rel="noopener">@ev_bacardi</a></div>
   </aside>
   <main id="main"></main>
 </div>
@@ -335,12 +365,475 @@ async function select(name) {
   if (current !== name) lastDetailJson = '';
   current = name; location.hash = name;
   document.querySelectorAll('.item').forEach(el => el.classList.toggle('active', el.getAttribute('href') === '#' + name));
+  if (name === 'insights') return showInsights();
+  if (name === 'seo') return showSeo();
+  if (name === 'creatives') return showCreatives();
+  if (name === 'banks') return showBanks();
+  if (name === 'guide') return showGuide();
   const d = await api('/api/investigations/' + encodeURIComponent(name));
   const json = JSON.stringify(d);
   if (current === name && json !== lastDetailJson) { lastDetailJson = json; renderDetail(d); }
 }
 // Переписка с ботом идёт в фоне — обновляем открытую карточку
 setInterval(() => { if (current) select(current); }, 5000);
+
+// ---------- 🏦 Банки: что подключают школы (25.11) ----------
+let banksOpen = '';
+async function showBanks() {
+  const d = await api('/api/banks');
+  const json = JSON.stringify(d) + banksOpen;
+  if (current !== 'banks' || json === lastDetailJson) return;
+  lastDetailJson = json;
+  const KIND = { 'банк': '🏦', 'рассрочка': '🧩', 'платёжный сервис': '💳', 'СБП': '⚡', 'другое': '❔' };
+  const max = Math.max(1, ...d.top.map(a => a.count));
+  let html = `<div class="card"><h1 style="margin-top:0">Подключённые банки</h1>
+    <p>Какие банки, рассрочки и платёжные сервисы подключают школы. Агент открывает страницы оплаты из писем и бота (ничего не платит),
+    читает логотипы и разметку способов оплаты, плюс смотрит лендинг. Школ в разведках: <b>${d.total}</b>, со страницей оплаты: <b>${d.with_pay}</b> —
+    у остальных видно только то, что написано на лендинге.</p>
+    <p style="color:var(--muted);font-size:13px">Обновляется каждый день в 05:00: агент открывает новые ссылки оплаты из писем и бота и пересчитывает банки.
+    ${d.updated ? `Последнее обновление: ${esc(fmtDate(d.updated))}.` : 'Первое обновление — завтра утром.'}</p>
+    ${d.prev ? (d.fresh.length ? `<p><b>Новое с ${esc(d.prev)}:</b> ${d.fresh.map(f => `<span class="chip">${esc(f)}</span>`).join(' ')}</p>`
+      : `<p style="color:var(--muted);font-size:13px">С ${esc(d.prev)} новых подключений не появилось.</p>`) : ''}</div>`;
+  html += `<div class="card"><h2 style="margin-top:0">ТОП подключённых</h2><div class="md-scroll"><table>
+    <tr><th>#</th><th>Банк / сервис</th><th>Вид</th><th>Школ</th><th style="min-width:140px">Доля</th><th>Где видели</th></tr>
+    ${d.top.map((a, i) => `<tr style="cursor:pointer" onclick="banksOpen = banksOpen === '${esc(a.name)}' ? '' : '${esc(a.name)}'; lastDetailJson=''; showBanks()">
+      <td>${i + 1}</td><td><b>${esc(a.name)}</b></td><td>${KIND[a.kind] || ''} ${esc(a.kind)}</td><td>${a.count}</td>
+      <td style="white-space:nowrap"><div style="display:inline-block;vertical-align:middle;background:var(--line);border-radius:6px;height:10px;width:120px"><div style="background:var(--accent);height:10px;border-radius:6px;width:${Math.round(a.count / max * 120)}px"></div></div> ${a.share}%</td>
+      <td style="color:var(--muted);font-size:13px">${a.on_pay ? `на оплате у ${a.on_pay}` : 'только лендинг'}</td></tr>
+      ${banksOpen === a.name ? `<tr><td></td><td colspan="5" style="color:var(--muted);font-size:13px">${a.schools.map(esc).join(', ')}</td></tr>` : ''}`).join('')}
+    </table></div><p style="color:var(--muted);font-size:13px">Нажмите на строку — покажу, у каких школ.</p></div>`;
+  html += `<div class="card"><h2 style="margin-top:0">По школам</h2><div class="md-scroll"><table>
+    <tr><th>Школа</th><th>Страниц оплаты</th><th>Способов</th><th>Что подключено</th></tr>
+    ${d.schools.map(s => `<tr><td>${s.open ? `<a href="#${esc(s.inv)}" onclick="select('${esc(s.inv)}');return false">${esc(s.school)}</a>` : `${esc(s.school)} <span style="color:var(--muted);font-size:12px">(разведка участника)</span>`}</td>
+      <td>${s.pay_pages || '—'}</td><td>${s.banks.length}</td><td>${s.banks.map(b => `<span class="chip">${esc(b)}</span>`).join(' ') || '<span style="color:var(--muted);font-size:13px">не нашли</span>'}</td></tr>`).join('')}
+    </table></div></div>`;
+  $('#main').innerHTML = html;
+}
+
+// ---------- 📘 Инструкция ----------
+function showGuide() {
+  if (current !== 'guide' || lastDetailJson === 'guide') return;
+  lastDetailJson = 'guide';
+  $('#main').innerHTML = `<div class="card md"><h1 style="margin-top:0">Как пользоваться Разведчиком</h1>
+  <p>Есть автовебинар, который давно хотели посмотреть, и увидеть полный путь клиента (CJM)? Агент ждёт вашей ссылки.</p>
+
+  <h2>1. Какую ссылку давать — это главное</h2>
+  <p>Агент идёт ровно туда, куда вы его отправили, и заполняет первую подходящую форму. Поэтому ссылка должна вести <b>в воронку</b>, а не на сайт школы.</p>
+  <table><tr><th></th><th>Ссылка</th><th>Что будет</th></tr>
+  <tr><td>❌</td><td><code>https://school.example/</code></td><td>Агент сохранит главный сайт и заполнит форму «созвон с отделом продаж» — вместо воронки получите звонок менеджера.</td></tr>
+  <tr><td>✅</td><td><code>https://school.example/webinar-ai?utm_source=main</code></td><td>Агент зайдёт в воронку: зарегистрируется, придёт в бота, сохранит цепочки сообщений и доходимость, нарисует карту в Miro и запишет вебинар.</td></tr></table>
+  <p><b>Где брать правильные ссылки:</b> из рекламы (вкладка «🎯 Креативы»), из рилсов и сторис («ссылка в шапке»), из постов в Telegram-каналах школ,
+  со страниц «бесплатный вебинар / интенсив / марафон / практикум». Признак хорошей ссылки — на странице есть дата эфира и форма регистрации.</p>
+
+  <h2>2. Какие ссылки ещё подходят</h2>
+  <ul><li><b>Лендинг вебинара / марафона / интенсива</b> — лучший вариант: агент пройдёт всю цепочку.</li>
+  <li><b>Ссылка на Telegram-бота</b> (t.me/…bot?start=…) — агент сразу запускает бота и идёт по кнопкам.</li>
+  <li><b>Ссылка на Telegram-канал</b> (t.me/…) — агент вступит и будет собирать посты (прогрев).</li>
+  <li><b>Комната эфира или автовебинара</b> — откройте разведку и нажмите «🎥 Зайти на эфир по ссылке»: агент запишет видео и чат.</li></ul>
+  <p>❌ Не подходят: главная страница школы, каталог курсов, страница оплаты, личный кабинет, ссылки «созвониться с менеджером».</p>
+
+  <h2>3. Что происходит после «Разведать»</h2>
+  <ol><li>Лендинг: скриншоты (компьютер и телефон), тексты, формы, цены.</li>
+  <li>Заявка: агент заполняет форму от имени своей персоны (SCOUT_NAME в .env), выбирает бесплатный тариф и Telegram, если есть выбор мессенджера.</li>
+  <li>Бот и почта: агент ведёт себя как живой клиент — отвечает на развилки, жмёт кнопки, собирает лид-магниты и письма.</li>
+  <li>Эфир: сам приходит к началу, записывает видео и чат, ночью расшифровывает.</li>
+  <li>Оплата: открывает страницы оплаты, собирает цены, рассрочки и банки. <b>Никогда не платит.</b></li>
+  <li>Схема: рисует весь путь клиента на доске Miro — кнопка «ОТКРЫТЬ СХЕМУ» в разведке.</li></ol>
+  <p>Воронки идут днями и неделями — разведка живёт сама, новые касания появляются в хронологии.</p>
+
+  <h2>4. Как получить максимум</h2>
+  <ul><li><b>Одна воронка — одна ссылка.</b> Если школа ведёт на разные эфиры (утро/вечер, разные темы) — это разные разведки.</li>
+  <li><b>Повторно не запускайте</b> то же самое: панель спросит «ТОЧНО повторно?». Если коллега уже разведал эту воронку — вы увидите его разведку.</li>
+  <li><b>Важную воронку отметьте ⭐</b> (попросите главного участника) — её эфиры пишутся вне очереди.</li>
+  <li><b>Смотрите результат через 1–3 дня:</b> хронология, «Подключённые банки», запись эфира, схема в Miro.</li>
+  <li><b>Раз в неделю</b> открывайте «📊 Анализ» (что общего у воронок, цепочка напоминаний), «🔎 SEO» (что ищут люди), «🎯 Креативы» (чья реклама крутится), «🏦 Банки».</li></ul>
+
+  <h2>5. Вкладки</h2>
+  <table><tr><th>Вкладка</th><th>Зачем</th></tr>
+  <tr><td>📊 Анализ</td><td>Сводка по всем вашим воронкам: когда и чем школы напоминают об эфире, формула цепочки. Новый отчёт — каждый понедельник.</td></tr>
+  <tr><td>🔎 SEO</td><td>Что люди ищут вокруг ваших тем, что растёт, свободные ниши, план тем П1–П3 и «🤖 ИИ-разбор».</td></tr>
+  <tr><td>🎯 Креативы</td><td>Реклама конкурентов на Дзене, vc.ru, Mail.ru и в статьях: фильтры по темам и датам, ссылки на рекламодателей.</td></tr>
+  <tr><td>🏦 Банки</td><td>Какие банки и рассрочки подключают школы — ТОП по рынку и по каждой школе.</td></tr></table>
+
+  <h2>6. Если что-то не так</h2>
+  <ul><li>Разведка «стоит» — посмотрите хронологию: там написано, что агент нажимал и где остановился.</li>
+  <li>Эфир не записался — дайте ссылку на комнату кнопкой «🎥 Зайти на эфир по ссылке» (для автовебинаров агент сам попробует на следующий день).</li>
+  <li>Регистрация просит «Я не робот» — агент её не проходит: зарегистрируйтесь вручную на почту агента и дайте ему личную ссылку.</li>
+  <li>Всё остальное — пишите главному участнику.</li></ul></div>`;
+}
+
+// ---------- Анализ воронок ----------
+function md(src) {  // Markdown отчёта: заголовки, списки, таблицы, жирный. Сначала экранируем — текст приходит от модели
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const lines = (src || '').split('\n'), out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\s*\|/.test(l)) {
+      const rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(lines[i++]);
+      i--;
+      const body = rows.filter(r => !/^\s*\|[\s:|-]+\|\s*$/.test(r));
+      out.push('<div class="md-scroll"><table>' + body.map((r, n) => '<tr>' + cells(r).map(c =>
+        `<${n ? 'td' : 'th'}>${inline(c)}</${n ? 'td' : 'th'}>`).join('') + '</tr>').join('') + '</table></div>');
+    } else if (/^\s*[-*] /.test(l)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*] /.test(lines[i])) items.push(lines[i++].replace(/^\s*[-*] /, ''));
+      i--;
+      out.push('<ul>' + items.map(x => `<li>${inline(x)}</li>`).join('') + '</ul>');
+    } else if (/^#{1,2} /.test(l)) out.push(`<h2>${inline(l.replace(/^#+ /, ''))}</h2>`);
+    else if (/^#{3,} /.test(l)) out.push(`<h3>${inline(l.replace(/^#+ /, ''))}</h3>`);
+    else if (l.trim()) out.push(`<p>${inline(l)}</p>`);
+  }
+  return out.join('');
+}
+
+// ---------- SEO: семантика по подсказкам Яндекса и Google ----------
+let seoFilter = '';
+async function showSeo() {
+  const d = await api('/api/seo');
+  const json = JSON.stringify(d);
+  if (current !== 'seo' || json === lastDetailJson) return;
+  lastDetailJson = json;
+  const mx = Math.max(1, ...d.queries.map(q => q.score));
+  const bar = v => `<span class="seo-bar" style="width:${Math.max(4, v / mx * 70)}px"></span>`;
+  const src = q => [q.y ? `Я${q.y}` : '', q.g ? `G${q.g}` : ''].filter(Boolean).join(' ');
+  const plan = d.plan;
+  const TR = (d.trends && d.trends.terms) || {};
+  const grow = t => {  // рост интереса в Google за год: ×N, стрелка и цвет
+    if (!t) return '<span class="tag">—</span>';
+    if (t.error) return '<span class="tag">Google не ответил</span>';
+    if (t.low) return '<span class="tag">в Google ищут редко</span>';
+    if (t.new) return '<b style="color:var(--ok,#2e9d5b)">🆕 новое</b>';
+    if (!t.growth) return '<span class="tag">—</span>';
+    const g = t.growth, c = g >= 1.3 ? 'var(--ok,#2e9d5b)' : g <= 0.77 ? 'var(--err)' : 'var(--muted)';
+    return `<b style="color:${c}">${g >= 1.3 ? '↑' : g <= 0.77 ? '↓' : '→'} ×${g}</b>`;
+  };
+  const spark = t => {  // мини-график по неделям за год
+    const v = (t && t.series) || [];
+    if (v.length < 2) return '';
+    const m = Math.max(1, ...v), w = 110, h = 24;
+    const pts = v.map((x, i) => `${(i / (v.length - 1) * w).toFixed(1)},${(h - 2 - x / m * (h - 4)).toFixed(1)}`).join(' ');
+    return `<svg width="${w}" height="${h}" style="vertical-align:middle;color:var(--accent)"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/></svg>`;
+  };
+  let html = `<div class="card"><h1 style="margin-top:0">SEO</h1>
+    <p>Что люди ищут вокруг ваших тем — по подсказкам Яндекса и Google (то, что выпадает при наборе запроса). Чем выше запрос
+    в подсказках и чем чаще всплывает, тем он популярнее. Точных «N в месяц» здесь нет — это даёт только Вордстат.
+    Новый сбор — сам каждый понедельник; новые формулировки попадают во «Взлетающие».</p>
+    <button class="primary" ${d.running ? 'disabled' : ''} onclick="seoCollect()">${d.running ? 'Собираю…' : 'Собрать сейчас'}</button>
+    <button ${d.mining ? 'disabled' : ''} onclick="seoMine()">${d.mining ? 'Пересчитываю…' : 'Пересчитать разбор'}</button>
+    <button ${d.ai_running || !d.has_key ? 'disabled' : ''} onclick="seoAi()" title="${d.has_key ? 'Claude читает все данные вкладки и пишет выводы (~0,5–1 $)' : 'Нужен ключ — вставьте на странице «Анализ»'}">${d.ai_running ? '🤖 Claude думает… 2–5 мин' : '🤖 ИИ-разбор'}</button>
+    <span class="tag">${d.progress ? `тема ${d.progress.done + 1} из ${d.progress.total}: «${esc(d.progress.seed)}»` :
+      d.last_run ? `последний сбор ${esc(fmtDate(d.last_run))} · запросов: ${d.total}` : 'сборов ещё не было'}</span>
+    ${d.has_key ? '' : `<p class="hint">🤖 ИИ-разбор: нужен ключ Claude или OpenRouter (sk-or-v1-…) — вставьте его на странице <a href="#insights">«📊 Анализ»</a>.</p>`}</div>`;
+  // Вордстат + Метрика + Вебмастер через внешнюю платформу (в шаблоне не подключено — блок скрыт)
+  const O = d.oko || {}, WS = O.wordstat || {};
+  const num = n => n == null ? '—' : Number(n).toLocaleString('ru-RU');
+  if (d.oko && Object.keys(d.oko).length) html += `<div class="card"><h2 style="margin-top:0">📈 Вордстат и ваш сайт <span style="font-weight:400;color:var(--muted);font-size:14px">— платформа «Око»</span></h2>
+    ${O.has_key ? `<p style="color:var(--muted);font-size:13px">Точный спрос «показов в месяц» из Вордстата: известно ${num(O.known)} фраз (спрошено ${O.asked}, остальные пришли в ответах вместе с ними) + что уже приводит людей на сайт (Метрика)
+      и где вы в поиске (Вебмастер). Сам — каждый понедельник после сбора подсказок; по ${40} фраз в час, чтобы не съедать общий лимит платформы.
+      ${O.at ? `Вордстат обновлён ${esc(fmtDate(O.at))}.` : ''}</p>
+      <button ${O.running ? 'disabled' : ''} onclick="okoRun()">${O.running ? (O.progress ? `Вордстат: ${O.progress.done + 1} из ${O.progress.total} — «${esc(O.progress.q)}»` : 'Собираю…') : 'Обновить Вордстат сейчас'}</button>
+      ${O.site_totals ? `<p>Из поиска на сайт за 90 дней: <b>${num(O.site_totals.search_visits)}</b> визитов из ${num(O.site_totals.all_visits)} всего.</p>` : ''}
+      ${Object.entries(O.site_errors || {}).map(([k, e]) => `<p style="color:var(--muted);font-size:13px">⚠️ ${k === 'seo_webmaster' ? 'Позиции (Вебмастер): ' : esc(k) + ': '}${esc(e)}${k === 'seo_webmaster' ? ' — попросите владельца пульта подключить Яндекс Вебмастер, тогда появятся позиции сайта.' : ''}</p>`).join('')}`
+    : `<p>Подключите ключ агента платформы (oko_…): владелец пульта → «Доступы и сотрудники» → «Ключи для агентов».</p>`}
+    ${d.can_set_oko ? `<details ${O.has_key ? '' : 'open'}><summary>${O.has_key ? 'Ключ подключён ✓ — сменить' : 'Вставить ключ'}</summary>
+      <input type="password" id="okoKey" placeholder="oko_…" style="width:100%;max-width:420px;margin-top:8px">
+      <button onclick="okoSaveKey()">Сохранить</button> <span class="hint" id="okoKeyHint"></span></details>` : ''}</div>`;
+  if (O.growing && O.growing.length) html += `<div class="card"><h2 style="margin-top:0">🚀 Растёт по Вордстату</h2>
+    <p style="color:var(--muted);font-size:13px">Спрос в последний месяц к тому же месяцу год назад (×1,5 и больше, от 300 показов).</p>
+    <div class="md-scroll"><table><tr><th>Запрос</th><th>Показов в месяц</th><th>За год</th><th>К прошлым 3 мес.</th></tr>${O.growing.map(g => `<tr><td>${esc(g.q)}</td><td>${num(g.n)}</td><td>×${g.yoy}</td><td>${g.mom3 ? '×' + g.mom3 : '—'}</td></tr>`).join('')}</table></div></div>`;
+  if (O.watch && O.watch.length) html += `<div class="card"><h2 style="margin-top:0">👁 Отслеживаемые фразы команды</h2>
+    <div class="md-scroll"><table><tr><th>Фраза</th><th>Месяц</th><th>Показов</th><th>К прошлому месяцу</th><th>Год назад</th></tr>${O.watch.map(w => `<tr><td>${esc(w.q)}</td><td>${esc((w.month || '').slice(0, 7))}</td><td>${num(w.last)}</td>
+      <td>${w.prev ? (w.last >= w.prev ? '▲ ' : '▼ ') + Math.round((w.last / w.prev - 1) * 100) + '%' : '—'}</td><td>${num(w.year)}</td></tr>`).join('')}</table></div></div>`;
+  if (O.gaps && O.gaps.length) html += `<div class="card"><h2 style="margin-top:0">🎯 Спрос есть, а нас нет</h2>
+    <p style="color:var(--muted);font-size:13px">Запросы с большим спросом в Вордстате, по которым у сайта нет ни визитов (Метрика), ни позиций (Вебмастер) — темы для контента в первую очередь.</p>
+    <div class="md-scroll"><table><tr><th>Запрос</th><th>Показов в месяц</th></tr>${O.gaps.map(g => `<tr><td>${esc(g.q)}</td><td>${num(g.n)}</td></tr>`).join('')}</table></div></div>`;
+  if (O.weak && O.weak.length) html += `<div class="card"><h2 style="margin-top:0">📉 Мы есть, но ниже 10-го места</h2>
+    <div class="md-scroll"><table><tr><th>Запрос</th><th>Позиция</th><th>Визитов</th><th>Спрос</th></tr>${O.weak.map(g => `<tr><td>${esc(g.q)}</td><td>${g.pos}</td><td>${num(g.visits)}</td><td>${num(g.n)}</td></tr>`).join('')}</table></div></div>`;
+  if (O.ours && O.ours.length) html += `<div class="card"><details><summary><b>Что уже приводит людей на сайт</b> · ${O.ours.length}</summary>
+    <div class="md-scroll"><table><tr><th>Запрос</th><th>Визитов (90 дней)</th><th>Позиция</th></tr>${O.ours.map(g => `<tr><td>${esc(g.q)}</td><td>${num(g.visits)}</td><td>${g.pos ?? '—'}</td></tr>`).join('')}</table></div></details></div>`;
+  const AI = seoAiShown || d.ai;
+  if (AI) {
+    html += `<div class="card md"><h2 style="margin-top:0">🤖 ИИ-разбор от ${esc(fmtDate(AI.created))}</h2>
+      ${d.ai_ids.length > 1 ? `<select onchange="seoAiOpen(this.value)">${d.ai_ids.map(i => `<option value="${esc(i)}" ${i === AI.id ? 'selected' : ''}>${esc(i.replace('_', ' '))}</option>`).join('')}</select>` : ''}
+      ${AI.error ? `<p>⚠️ ${esc(AI.error)}</p>` : `<details ${seoAiOpenFlag ? 'open' : ''} ontoggle="seoAiOpenFlag=this.open"><summary>Показать разбор</summary>${md(AI.report || '')}
+        ${AI.cut_off ? '<p>⚠️ Разбор оборвался по длине.</p>' : ''}<p class="hint">${esc(AI.provider || '')}${AI.cost_usd ? ` · стоимость ≈ ${AI.cost_usd} $` : ''}</p></details>`}</div>`;
+  }
+
+  const CH = d.changes;
+  if (CH) {
+    const ICON = {plan: '🎯', status: '✅', search: '🔎', rivals: '👀', asked: '💬'};
+    html += `<div class="card"><h2>Что изменилось за неделю</h2>` + (CH.ready
+      ? (CH.items.length ? `<p class="tag">С ${esc(fmtDate(CH.since))} по ${esc(fmtDate(CH.now))}</p><div class="seo-q">${CH.items.map(i => `${ICON[i.kind] || '•'} ${esc(i.text)}`).join('<br>')}</div>`
+        : `<p>За неделю ничего заметного не поменялось.</p>`)
+      : `<p class="tag">Первый снимок — ${esc(fmtDate(CH.since || ''))}. Сравнение появится через неделю, после следующего понедельничного сбора:
+        какие темы поднялись или упали в приоритете, новые запросы, о чём заговорили конкуренты, о чём больше спрашивают на эфирах.</p>`) + `</div>`;
+  }
+  if (plan?.decisions) html += `<div class="card md"><h2>Решения</h2>${md(plan.decisions)}</div>`;
+  const DR = d.mine?.directions?.rows;
+  if (DR?.length) html += `<div class="card md"><h2>Направления запуска: кто ищет и зачем</h2>
+    <p>Направление определяется по тому, <b>кто ищет</b> — по словам в самом запросе: «что это / бесплатно / с нуля» — стартующие,
+    конкретная задача, инструмент или бизнес («для таблиц», «агенты», «n8n», «для бизнеса») — профи. Остальные — новички, и у них разделён МОТИВ: разобраться, заработать, работа и профессия, сделать своё.
+    Всего запросов: ${d.mine.directions.total_queries}. Один запрос может относиться к двум направлениям.</p>
+    <div class="md-scroll"><table><tr><th></th>${DR.map(r => `<th>${esc(r.name)}</th>`).join('')}</tr>
+    <tr><td><b>Доля всего спроса</b><div class="tag">сколько ищут</div></td>${DR.map(r => `<td><b>${r.share}%</b><div class="tag">${r.queries} запросов, своих (без пересечений) ${r.only_share}%</div></td>`).join('')}</tr>
+    <tr><td><b>Хотят учиться</b><div class="tag">«курс / обучение / как стать» — покупатели курса</div></td>${DR.map(r => `<td><b>${r.learn}%</b></td>`).join('')}</tr>
+    <tr><td><b>Учиться и не «бесплатно»</b><div class="tag">доля всего спроса — ближе всего к оплате</div></td>${DR.map(r => `<td><b>${r.buyers}%</b></td>`).join('')}</tr>
+    <tr><td><b>«Бесплатно / без вложений»</b><div class="tag">чем больше, тем хуже платят</div></td>${DR.map(r => `<td>${r.free}%</td>`).join('')}</tr>
+    <tr><td><b>Ищут услугу, а не обучение</b><div class="tag">«под ключ / купить / внедрение»</div></td>${DR.map(r => `<td>${r.service}%</td>`).join('')}</tr>
+    <tr><td><b>Рост в Google за год</b><div class="tag">медиана по фразам, где хватает данных</div></td>${DR.map(r => `<td>${r.growth ? grow({growth: r.growth}) : '<span class="tag">мало данных</span>'}
+      <div class="tag">${r.growth_terms.map(([t, g]) => esc(t) + ' ×' + g).join(', ')}</div></td>`).join('')}</tr>
+    <tr><td><b>Конкуренты</b><div class="tag">доля из 37 школ, кто про это говорит</div></td>${DR.map(r => `<td>${r.competition ?? '—'}%</td>`).join('')}</tr>
+    <tr><td><b>Вопросов на эфирах</b><div class="tag">живой интерес аудитории</div></td>${DR.map(r => `<td>${r.asked}</td>`).join('')}</tr>
+    </table></div>
+    ${DR.map(r => `<details><summary><b>${esc(r.name)}</b> — что ищут и что спрашивают</summary>
+      <p><b>Чаще всего ищут:</b> ${r.top.map(esc).join(' · ')}</p>
+      ${r.learn_top.length ? `<p><b>Хотят учиться:</b> ${r.learn_top.map(esc).join(' · ')}</p>` : ''}
+      ${r.asked_examples.length ? `<p><b>Спрашивают на эфирах:</b><br>${r.asked_examples.map(q => '«' + esc(q) + '»').join('<br>')}</p>` : ''}
+    </details>`).join('')}
+  </div>`;
+  if (d.groups.length) html += `<details class="card md"><summary><b>Спрос по темам сбора</b> (технически: с каких тем агент начинал сбор)</summary>
+    <p>Это темы, С КОТОРЫХ агент начинал сбор подсказок, — не аудитории: кто на самом деле ищет — в таблице «Направления запуска».
+    Популярность — сумма по всем формулировкам темы (место в подсказках × сколько раз всплывает).</p>
+    <div class="md-scroll"><table><tr><th>Тема сбора</th><th>Затравок</th><th>Формулировок</th><th>Популярность</th><th>В среднем на тему</th><th>Рост за год (Google)</th><th>Что ищут чаще всего</th></tr>
+    ${d.groups.map(g => `<tr><td><b>${esc(g.group)}</b></td><td>${g.seeds}</td><td>${g.queries}</td><td>${g.score}</td><td>${g.per_seed}</td><td>${g.growth ? grow({growth: g.growth}) + ` <span class="tag">по ${g.growth_n} фразам</span>` : `<span class="tag">${g.growth_n === 1 ? 'одна фраза — мало для вывода' : '—'}</span>`}</td><td style="font-size:13px">${g.top.map(esc).join(' · ')}</td></tr>`).join('')}
+    </table></div></details>`;
+
+  if (plan?.topics?.length) {
+    const col = p => plan.topics.filter(t => t.priority === p);
+    html += `<div class="card"><h2>План тем</h2><p class="tag">${esc(plan.note || '')} ${plan.formula ? 'Приоритет считается сам: ' + esc(plan.formula) + '. 5 лучших — П1, следующие 5 — П2.' : ''} Статус карточки меняйте по ходу работы.</p>
+      <div class="seo-cols">${[1, 2, 3].map(p => `<div><h3>${['', '🟢', '🟡', '🔴'][p]} Приоритет ${p} <span class="tag">${['', 'делаем сейчас', 'следующие', 'потом'][p]}</span></h3>${col(p).map(t => `
+        <div class="seo-topic p${p} ${t.status === 'на сайте' ? 'done' : ''}">
+          <h4><span class="seo-pr p${p}">П${p}</span> ${esc(t.title)}</h4><span class="chip">${esc(t.kind || 'статья')}</span>
+          ${t.trend ? `<div class="tag" style="margin-top:6px">Google за год «${esc(t.trend)}»: ${grow(TR[t.trend])} ${spark(TR[t.trend])}</div>` : ''}
+          ${t.why ? `<div class="tag" style="margin-top:6px">${esc(t.why)}</div>` : ''}
+          ${t.points ? `<div class="tag" style="margin-top:6px"><b>${t.score} баллов</b> = спрос ${t.points['спрос']} + рост ${t.points['рост']} + вопросы ${t.points['вопросы']} + продукт ${t.points['продукт']} − конкуренция ${t.points['конкуренция']}${t.competitors !== undefined ? ` (говорят ${t.competitors} школ)` : ''}</div>` : ''}
+          <div class="seo-q" style="margin-top:6px">${(t.queries || []).map(esc).join('<br>')}</div>
+          ${t.asked?.length ? `<details style="margin-top:6px"><summary>Спрашивают на эфирах · ${t.asked.length}</summary><div class="seo-q">${t.asked.map(q => '«' + esc(q) + '»').join('<br>')}</div></details>` : ''}
+          ${t.brief ? `<details style="margin-top:6px"><summary>ТЗ на текст</summary>
+            ${t.brief.h1 ? `<p><b>Заголовок:</b> ${esc(t.brief.h1)}</p>` : ''}
+            ${t.brief.outline?.length ? `<p><b>План:</b></p><ol>${t.brief.outline.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+            ${t.brief.questions?.length ? `<p><b>Ответить на вопросы:</b></p><ul>${t.brief.questions.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+            ${t.brief.magnet ? `<p><b>Лид-магнит:</b> ${esc(t.brief.magnet)}</p>` : ''}</details>` : ''}
+          <select onchange="seoStatus('${esc(t.id)}', this.value)">${d.statuses.map(s =>
+            `<option ${s === (t.status || 'идея') ? 'selected' : ''}>${s}</option>`).join('')}</select>
+        </div>`).join('')}</div>`).join('')}</div></div>`;
+  }
+
+  const M = d.mine;
+  if (M?.gaps?.rows?.length) {
+    const vcol = v => v.startsWith('🔥') ? 'var(--ok,#2e9d5b)' : v.startsWith('пропустить') ? 'var(--muted)' : v.startsWith('обязательно') ? 'var(--accent)' : 'inherit';
+    html += `<div class="card"><h2>Карта тем у конкурентов</h2>
+      <p class="tag">О чём говорят ${M.gaps.funnels} разведанных воронок (лендинги, письма, боты, каналы, эфиры) — против спроса в поиске, роста в Google
+      и вопросов зрителей. Правило: тему, о которой никто не говорит, берём, только если она растёт или её много ищут.</p>
+      <div class="md-scroll"><table><tr><th>Тема</th><th>Говорят школ</th><th>Спрос в поиске</th><th>Рост (Google)</th><th>Спрашивают в чатах</th><th>Вывод</th></tr>
+      ${M.gaps.rows.map(r => `<tr><td><b>${esc(r.theme)}</b></td><td>${r.schools} из ${r.of}</td><td>${r.demand || '—'}</td>
+        <td>${r.trend ? grow(TR[r.trend]) : '<span class="tag">—</span>'}</td><td>${r.asked || '—'}</td>
+        <td style="color:${vcol(r.verdict)}">${esc(r.verdict)}</td></tr>`).join('')}</table></div></div>`;
+  }
+  if (M?.questions?.themes?.length) {
+    const Q = M.questions;
+    html += `<div class="card"><h2>Вопросы аудитории · ${Q.total}</h2>
+      <p class="tag">Дословные вопросы зрителей из чатов вебинаров конкурентов — готовые заголовки, разделы и FAQ статей языком клиента.</p>
+      ${Q.themes.map(t => `<details><summary><b>${esc(t.theme)}</b> — ${t.count} вопросов, ${t.schools} школ</summary>
+        <div class="seo-q" style="margin:6px 0 10px">${t.examples.map(q => '«' + esc(q) + '»').join('<br>')}</div></details>`).join('')}
+      ${Q.repeated?.length ? `<h3>Спрашивают снова и снова</h3><div class="seo-q">${Q.repeated.map(x => `«${esc(x.q)}» <span class="tag">×${x.n}</span>`).join('<br>')}</div>` : ''}
+    </div>`;
+  }
+  if (M?.channels) {
+    const C = M.channels;
+    const lt = r => `<tr><td>${esc(r.name)}</td><td>${r.top}%</td><td>${r.bottom}%</td><td><b style="color:${r.lift >= 1.5 ? 'var(--ok,#2e9d5b)' : r.lift <= 0.67 ? 'var(--err)' : 'inherit'}">×${r.lift}</b></td></tr>`;
+    html += `<div class="card"><h2>Что заходит в каналах</h2>` + (C.ready
+      ? `<p class="tag">${C.posts} постов из ${C.channels} каналов конкурентов. Сравнение лучших 20% постов (по просмотрам относительно своего канала) с худшими 20%:
+        что встречается в «залетевших» чаще. ×2 — в лучших вдвое чаще.</p>
+        <h3>Темы</h3><div class="md-scroll"><table><tr><th>Тема</th><th>В лучших</th><th>В худших</th><th>Разница</th></tr>${C.themes.map(lt).join('')}</table></div>
+        <h3>Приёмы</h3><div class="md-scroll"><table><tr><th>Приём</th><th>В лучших</th><th>В худших</th><th>Разница</th></tr>${C.features.map(lt).join('')}</table></div>
+        <h3>Лучшие посты</h3><div class="seo-q">${C.best.map(b => `<b>×${b.rel}</b> <span class="tag">${esc(b.channel)} · ${b.views} просм.</span><br>${esc(b.text)}`).join('<br><br>')}</div>`
+      : `<p>Жду просмотры постов: агент дозапросит их в Telegram после выкладки нового кода (собирались без просмотров). Потом нажмите «Пересчитать разбор».</p>`) + `</div>`;
+  }
+
+  const trs = Object.entries(TR).sort((a, b) => ((b[1].low ? 0 : b[1].growth || (b[1].new ? 99 : 0)) - (a[1].low ? 0 : a[1].growth || (a[1].new ? 99 : 0))));
+  if (trs.length) html += `<div class="card"><h2>Тренды тем · Google, Россия, год</h2>
+    <p class="tag">Рост = интерес за последние 3 месяца к первым 3 месяцам года. У каждой темы своя шкала: график показывает форму, а не объём.
+    Обновлено ${esc(fmtDate(d.trends.at))}. Это Google — в России больше ищут в Яндексе, но направление роста обычно совпадает.</p>
+    <div class="md-scroll"><table><tr><th>Тема</th><th>Рост</th><th>Неделя за неделей</th></tr>
+    ${trs.map(([k, t]) => `<tr><td>${esc(k)}</td><td>${grow(t)}</td><td>${spark(t)}</td></tr>`).join('')}</table></div></div>`;
+
+  if (d.rising.length) html += `<div class="card"><h2>Взлетающие</h2><p class="tag">Формулировки, которых не было в подсказках на прошлом сборе</p>
+    <div class="seo-q">${d.rising.map(q => `${bar(q.score)}${esc(q.q)} <span class="tag">${src(q)}</span>`).join('<br>')}</div></div>`;
+
+  html += `<div class="card"><h2>Темы для сбора</h2><p class="tag">Строка = «Направление: запрос». Направления сравниваются в таблице спроса.</p>
+    <textarea id="seoSeeds" rows="8" style="width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)">${esc(d.seeds.map(s => `${s.group}: ${s.text}`).join('\n'))}</textarea>
+    <button onclick="seoSaveSeeds()">Сохранить темы</button> <span class="hint" id="seoSeedsHint"></span></div>`;
+
+  if (d.queries.length) html += `<div class="card"><h2>Все запросы · ${d.total}</h2>
+    <input type="search" id="seoSearch" placeholder="Поиск: резюме, бесплатно, курс…" value="${esc(seoFilter)}" oninput="seoFilter=this.value;seoApplyFilter()"
+      style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;margin-bottom:8px">
+    <div class="md-scroll"><table id="seoTable"><tr><th>Запрос</th><th>Вордстат, в мес.</th><th>Популярность</th><th>Место</th><th>Кто ищет</th><th>Тема сбора</th></tr>
+    ${d.queries.map(q => `<tr data-q="${esc(q.q)}"><td>${esc(q.q)}</td><td>${(w => w && w.n != null ? w.n.toLocaleString('ru-RU') + (w.yoy ? ` <span style="color:${w.yoy >= 1.2 ? 'var(--ok, #2a9d58)' : w.yoy < 0.8 ? 'var(--err)' : 'var(--muted)'};font-size:12px">×${w.yoy} за год</span>` : '') : '<span style="color:var(--muted)">—</span>')(WS[q.q.toLowerCase()])}</td><td>${bar(q.score)}${q.score}</td><td>${src(q)}</td><td class="tag">${esc((q.aud || []).join(', '))}</td><td class="tag">${esc(q.group)}</td></tr>`).join('')}
+    </table></div></div>`;
+  $('#main').innerHTML = html;
+  seoApplyFilter();
+}
+function seoApplyFilter() {
+  const f = seoFilter.trim().toLowerCase();
+  document.querySelectorAll('#seoTable tr[data-q]').forEach(tr => { tr.style.display = !f || tr.dataset.q.includes(f) ? '' : 'none'; });
+}
+// ---------- Креативы: реклама на vc.ru, Дзене, Mail.ru… ----------
+// Фильтры (хозяин 20.11): категории можно выбирать несколько (ИЛИ), у каждой — сколько креативов при текущих датах и поиске;
+// даты: сегодня / вчера / неделя / месяц / всё / свой период. Креатив попадает в период, если его ВИДЕЛИ в эти дни (first…last)
+let creaSort = 'new', creaFilter = '', creaCats = new Set(['ИИ', 'Инфобиз']), creaPeriod = 'all', creaFrom = '', creaTo = '', creaData = null;
+const creaDay = (shift = 0) => { const t = new Date(); t.setDate(t.getDate() + shift); return t.toLocaleDateString('sv-SE'); };
+function creaRange() {
+  if (creaPeriod === 'today') return [creaDay(0), creaDay(0)];
+  if (creaPeriod === 'yesterday') return [creaDay(-1), creaDay(-1)];
+  if (creaPeriod === 'week') return [creaDay(-6), creaDay(0)];
+  if (creaPeriod === 'month') return [creaDay(-29), creaDay(0)];
+  if (creaPeriod === 'custom') return [creaFrom || '0000', creaTo || '9999'];
+  return ['0000', '9999'];
+}
+function creaPass(i, withCats) {
+  const [from, to] = creaRange();
+  if (i.last.slice(0, 10) < from || i.first.slice(0, 10) > to) return false;
+  const f = creaFilter.trim().toLowerCase();
+  if (f && !(i.title + ' ' + i.text + ' ' + i.domain).toLowerCase().includes(f)) return false;
+  return !withCats || !creaCats.size || i.cats.some(c => creaCats.has(c));
+}
+function creaToggle(c) { creaCats.has(c) ? creaCats.delete(c) : creaCats.add(c); creaRender(); }
+function creaSetPeriod(p) { creaPeriod = p; creaRender(); }
+async function showCreatives() {
+  const d = await api('/api/creatives');
+  const json = JSON.stringify(d);
+  if (current !== 'creatives' || json === lastDetailJson) return;
+  lastDetailJson = json;
+  creaData = d;
+  creaRender();
+}
+function creaRender() {
+  const d = creaData;
+  if (!d) return;
+  const scroll = window.scrollY;
+  const base = d.items.filter(i => creaPass(i, false));
+  const cnt = c => base.filter(i => i.cats.includes(c)).length;
+  const items = base.filter(i => !creaCats.size || i.cats.some(c => creaCats.has(c)))
+    .sort((a, b) => creaSort === 'long' ? (b.seen - a.seen) || b.last.localeCompare(a.last) : b.first.localeCompare(a.first));
+  const last = d.runs[d.runs.length - 1];
+  const P = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Неделя'], ['month', 'Месяц'], ['all', 'Всё время'], ['custom', 'Свой период']];
+  const inp = 'padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit';
+  const site = u => u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  let html = `<div class="card"><h1 style="margin-top:0">Креативы</h1>
+    <p>Реклама, которую агент видит на vc.ru, Дзене, Mail.ru и других крупных сайтах (рекламная сеть Яндекса и VK). Перед обходом агент заходит на сайты
+    ИИ-школ и статьи про нейросети — так ему показывают их рекламу. Обходит почти без перерыва (ждёт, только если эфирам не хватает памяти). На рекламу агент не нажимает
+    (клик списал бы деньги рекламодателя): школу узнаём по домену в тексте объявления. Картинки — и на Google Диске, папка Scout/Креативы.</p>
+    <button class="primary" ${d.running ? 'disabled' : ''} onclick="creaRun()">${d.running ? 'Обхожу сайты…' : 'Обойти сайты сейчас'}</button>
+    <span class="tag">${last ? `последний обход ${esc(fmtDate(last.at))}: новых ${last.new}, сайтов ${last.sites}` : 'обходов ещё не было'} ·
+      всего креативов ${d.total}, новых за неделю ${d.new_week}</span>
+    <div style="margin-top:14px;font-weight:600">Категории <span style="font-weight:400;color:var(--muted)">— можно выбрать несколько; цифра — сколько креативов за выбранные даты</span></div>
+    <div class="actions crea-tabs" style="margin-top:6px">
+      ${d.cat_names.map(c => `<button class="${creaCats.has(c) ? 'on' : ''}" onclick="creaToggle('${c}')">${esc(c)} · ${cnt(c)}</button>`).join('')}
+      <button class="${!creaCats.size ? 'on' : ''}" onclick="creaCats.clear();creaRender()">Все · ${base.length}</button>
+    </div>
+    <div style="margin-top:12px;font-weight:600">Даты</div>
+    <div class="actions crea-tabs" style="margin-top:6px;align-items:center">
+      ${P.map(([k, t]) => `<button class="${creaPeriod === k ? 'on' : ''}" onclick="creaSetPeriod('${k}')">${t}</button>`).join('')}
+      ${creaPeriod === 'custom' ? `с <input type="date" value="${creaFrom}" style="${inp}" onchange="creaFrom=this.value;creaRender()">
+        по <input type="date" value="${creaTo}" style="${inp}" onchange="creaTo=this.value;creaRender()">` : ''}
+    </div>
+    <div class="actions crea-tabs" style="margin-top:12px">
+      <button class="${creaSort === 'new' ? 'on' : ''}" onclick="creaSort='new';creaRender()">Сначала новые</button>
+      <button class="${creaSort === 'long' ? 'on' : ''}" onclick="creaSort='long';creaRender()">Дольше всех крутят</button>
+      <span class="tag">показано ${items.length}</span>
+    </div>
+    <input type="search" id="creaSearch" placeholder="Поиск: курс, нейросети, домен…" value="${esc(creaFilter)}" oninput="creaFilter=this.value;creaSearchRender()"
+      style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;margin-top:10px"></div>`;
+  html += items.length ? `<div class="crea-grid">${items.map(i => `
+    <div class="crea">
+      ${i.img ? `<a href="/creatives/img/${esc(i.img)}" target="_blank"><img src="/creatives/img/${esc(i.img)}" loading="lazy"></a>` : ''}
+      <div class="in"><b>${esc(i.title || i.domain || 'Без заголовка')}</b>
+        ${i.text && i.text !== i.title ? `<div style="margin-top:4px">${esc(i.text.slice(0, 260))}${i.text.length > 260 ? '…' : ''}</div>` : ''}
+        <div class="meta">${i.domain ? `🌐 <a href="https://${esc(i.domain)}" target="_blank" rel="noopener noreferrer">${esc(i.domain)}</a> · ` : ''}${i.school ? '<b style="color:var(--accent)">школа из разведки</b> · ' : ''}${i.cats.map(t => `<span class="chip">${esc(t)}</span>`).join(' ')}</div>
+        <div class="meta">видели ${i.seen}× · ${i.sites.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(site(u).slice(0, 60))}</a>`).join(', ')} · с ${esc(fmtDate(i.first))}${i.last !== i.first ? ` по ${esc(fmtDate(i.last))}` : ''}</div>
+      </div></div>`).join('')}</div>`
+    : `<div class="card">За эти даты в выбранных категориях пусто — выберите другие категории или период.</div>`;
+  $('#main').innerHTML = html;
+  window.scrollTo(0, scroll);
+}
+let creaSearchTimer = 0;
+function creaSearchRender() {  // перерисовка после паузы в наборе, курсор остаётся в поле поиска
+  clearTimeout(creaSearchTimer);
+  creaSearchTimer = setTimeout(() => {
+    creaRender();
+    const el = $('#creaSearch');
+    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }, 300);
+}
+async function creaRun() { await api('/api/creatives/run', { method: 'POST' }); lastDetailJson = ''; showCreatives(); }
+
+async function okoRun() { await api('/api/seo/oko/run', { method: 'POST' }); lastDetailJson = ''; showSeo(); }
+async function okoSaveKey() {
+  const r = await api('/api/seo/oko/key', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ key: $('#okoKey').value }) });
+  if (!r.ok) { $('#okoKeyHint').textContent = r.error || 'Не сохранилось'; return; }
+  lastDetailJson = ''; showSeo();
+}
+async function seoMine() { await api('/api/seo/mine', { method: 'POST' }); lastDetailJson = ''; showSeo(); }
+let seoAiShown = null, seoAiOpenFlag = true;
+async function seoAi() { seoAiShown = null; await api('/api/seo/ai', { method: 'POST' }); lastDetailJson = ''; showSeo(); }
+async function seoAiOpen(id) { seoAiShown = await api('/api/seo/ai/' + encodeURIComponent(id)); lastDetailJson = ''; showSeo(); }
+async function seoCollect() { await api('/api/seo/collect', { method: 'POST' }); lastDetailJson = ''; showSeo(); }
+async function seoStatus(id, status) {
+  await api('/api/seo/status', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ id, status }) });
+}
+async function seoSaveSeeds() {
+  const r = await api('/api/seo/seeds', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ text: $('#seoSeeds').value }) });
+  $('#seoSeedsHint').textContent = r.ok ? `Сохранено тем: ${r.seeds.length}. Нажмите «Собрать сейчас».` : 'Не сохранилось';
+}
+
+let insightsId = '';
+async function showInsights() {
+  const d = await api('/api/insights' + (insightsId ? '?id=' + encodeURIComponent(insightsId) : ''));
+  const json = JSON.stringify(d);
+  if (current !== 'insights' || json === lastDetailJson) return;
+  lastDetailJson = json;
+  const r = d.report, st = r && r.stats;
+  let html = `<div class="card"><h1 style="margin-top:0">Анализ воронок</h1>
+    <p>Что повторяется у конкурентов и какая цепочка напоминаний из этого следует. Новый отчёт — сам каждый понедельник утром.</p>
+    <button class="primary" ${d.running ? 'disabled' : ''} onclick="runInsights()">${d.running ? 'Анализирую… несколько минут' : 'Запустить анализ сейчас'}</button>
+    ${d.ids.length > 1 ? `<select onchange="insightsId=this.value;lastDetailJson='';showInsights()" style="margin-left:8px">${d.ids.map(i =>
+      `<option value="${esc(i)}" ${r && i === (insightsId || d.ids[0]) ? 'selected' : ''}>${esc(i.replace('_', ' '))}</option>`).join('')}</select>` : ''}</div>`;
+  if (!d.has_key) html += d.can_set_key
+    ? `<div class="card"><h2>Ключ Claude</h2><p>Статистика считается без ключа. Чтобы Claude написал выводы и формулу цепочки, нужен ключ:
+       с <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (sk-ant-…) или
+       с <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">openrouter.ai</a> (sk-or-v1-…). Этот же ключ — для ИИ-разбора во вкладке «SEO».
+       Один отчёт стоит примерно 1–2 $.</p>
+       <input type="password" id="insightsKey" placeholder="sk-ant-… или sk-or-v1-…" style="width:100%;max-width:420px">
+       <button onclick="saveInsightsKey()">Сохранить</button> <span class="hint" id="insightsKeyHint"></span></div>`
+    : `<div class="card">Выводы появятся, когда главный участник подключит ключ Claude.</div>`;
+  else if (d.can_set_key) html += `<div class="card"><details><summary>Ключ подключён: ${esc(d.provider || 'Claude')} ✓ — сменить</summary>
+       <input type="password" id="insightsKey" placeholder="sk-ant-… или sk-or-v1-…" style="width:100%;max-width:420px;margin-top:8px">
+       <button onclick="saveInsightsKey()">Сохранить</button> <span class="hint" id="insightsKeyHint"></span></details></div>`;
+  if (r && r.error) html += `<div class="card">⚠️ ${esc(r.error)}</div>`;
+  if (r && r.report) html += `<div class="card md">${md(r.report)}${r.cut_off ? '<p>⚠️ Отчёт оборвался по длине.</p>' : ''}</div>`;
+  if (st) html += `<div class="card md"><h2>Цепочка касаний вокруг эфира</h2>
+    <p>Воронок: ${st.funnels}, со временем эфира: ${st.with_events}, касаний: ${st.touches}. Отчёт от ${esc(fmtDate(r.created))}${r.cost_usd ? `, стоимость ≈ ${r.cost_usd} $` : ''}.
+    ${r.scale && r.scale < 1 ? `Тексты касаний для Claude ужаты до ${Math.round(r.scale * 100)}% длины.` : ''}</p>
+    <div class="md-scroll"><table><tr><th>Когда</th><th>Пишут воронок</th><th>Касаний на эфир (медиана)</th><th>Каналы</th></tr>
+    ${st.chain.map(c => `<tr><td>${esc(c.window)}</td><td>${c.funnels} из ${c.of}</td><td>${c.median_per_event}</td><td>${esc(Object.entries(c.channels).map(([k, v]) => k + ' ' + v).join(', '))}</td></tr>`).join('')}</table></div>
+    <h3>По воронкам</h3><div class="md-scroll"><table><tr><th>Воронка</th><th>Бот</th><th>Письма</th><th>Канал</th><th>Эфиров</th><th>Продажа с</th></tr>
+    ${st.per_funnel.map(f => `<tr><td>${esc(f.title)}</td><td>${f.bot}</td><td>${f.mail}</td><td>${f.channel}</td><td>${f.events}</td><td>${esc(f.sales_from || '—')}</td></tr>`).join('')}</table></div></div>`;
+  else if (!d.running) html += `<div class="card">Отчётов пока нет — нажми «Запустить анализ сейчас».</div>`;
+  $('#main').innerHTML = html;
+}
+async function runInsights() {
+  await api('/api/insights/run', { method: 'POST' });
+  insightsId = ''; lastDetailJson = ''; showInsights();
+}
+async function saveInsightsKey() {
+  const r = await api('/api/insights/key', { method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ key: $('#insightsKey').value }) });
+  if (!r.ok) { $('#insightsKeyHint').textContent = r.error || 'Не сохранилось'; return; }
+  lastDetailJson = ''; showInsights();
+}
 
 const linkify = s => esc(s).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 function since(ts, start) {
@@ -382,6 +875,16 @@ async function startBot() {
   const r = await api('/api/investigations/' + encodeURIComponent(current) + '/start-bot', { method: 'POST' });
   if (!r.ok) { $('#startBotBtn').disabled = false; $('#startBotHint').textContent = ' ' + r.error; return; }
   lastDetailJson = ''; select(current); loadStatus();
+}
+
+// ---------- Зайти на эфир по ссылке (личная ссылка Zoom из письма, ссылка, которую агент не распознал) ----------
+async function joinWebinar() {
+  const url = (prompt('Ссылка на эфир (Zoom, Bizon, GetCourse…). Агент зайдёт сейчас и запишет:') || '').trim();
+  if (!url) return;
+  const r = await api('/api/investigations/' + encodeURIComponent(current) + '/webinar', { method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ url }) });
+  alert(r.ok ? 'Агент идёт на эфир — комната появится в блоке «Вебинар» через минуту' : (r.error || 'Не получилось'));
+  lastDetailJson = ''; select(current);
 }
 
 // ---------- Схема воронки в Miro ----------
@@ -516,7 +1019,8 @@ function renderDetail(d) {
   if ((d.scheduled || []).some(x => x.status === 'scheduled')) stages.push(['s-webinar-plan', 'Эфир по расписанию']);
   if (d.webinars?.length) stages.push(['s-webinar', d.webinars.length > 1 ? `Вебинары · ${d.webinars.length}` : 'Вебинар']);
   if (magnets.length) stages.push(['s-magnets', `Лид-магниты · ${magnets.length}`]);
-  if (d.offers?.length) stages.push(['s-offers', `Офферы · ${d.offers.length}`]);
+  if (d.offers?.length || d.offer_pages?.length) stages.push(['s-offers', `Офферы · ${Math.max(d.offers?.length || 0, d.offer_pages?.length || 0)}`]);
+  if (d.banks?.length) stages.push(['s-banks', `Банки · ${d.banks.length}`]);
   html += `<nav class="journey">${stages.map(([id, t], i) =>
     `${i ? '<span class="arrow">→</span>' : ''}<a href="#" onclick="document.getElementById('${id}').scrollIntoView({behavior:'smooth'});return false">${t}</a>`).join('')}</nav>`;
   let n = 0;
@@ -662,7 +1166,7 @@ function renderDetail(d) {
           </div>
           <input type="search" class="tr-search" placeholder="Поиск по расшифровке: цена, бонус, оплата…" oninput="filterTranscript('${rel}')" style="display:none;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;margin-bottom:8px">
           <div class="transcript" style="display:none"></div>`
-        : `<div class="subhead">Расшифровка</div><button onclick="startTranscribe('${rel}')">📝 Расшифровать вебинар</button>`) : ''}
+        : `<div class="subhead">Расшифровка</div>${w.night_transcribe ? '<div class="tag">🌙 в ночной очереди (01:00–07:00)</div>' : `<button onclick="startTranscribe('${rel}')">🌙 Поставить в ночную очередь</button>`}`) : ''}
       ${(() => {  // Разбор эфира: начало продажи, цены, чат
         const a = w.analysis || {};
         let out = '';
@@ -710,15 +1214,46 @@ function renderDetail(d) {
     }).join('')}</div></div>`);
   }
 
-  // Офферы: ссылки на оплату/заказ — агент их не открывает (создало бы заказ), только записывает
-  if (d.offers?.length) {
+  // Офферы: страницы оплаты, которые агент открыл (заказ на агента допустим, но он НИКОГДА не платит),
+  // и ссылки оплаты, которые ещё не открывались
+  if (d.offers?.length || d.offer_pages?.length) {
     const clean = u => { try { const x = new URL(u); const inner = x.searchParams.get('u'); return inner ? decodeURIComponent(inner) : u; } catch { return u; } };
-    html += stage('s-offers', ++n, 'Офферы и оплата', 'агент не переходил — только записал', `
-      <div class="card"><div class="rows">${d.offers.map(o => `
+    const pages = d.offer_pages || [];
+    const opened = new Set(pages.map(p => p.url));
+    const rest = (d.offers || []).filter(o => !opened.has(o.url));
+    const list = (t, xs) => xs?.length ? `<div class="tag" style="margin-top:4px"><b>${t}:</b> ${xs.map(esc).join(' · ')}</div>` : '';
+    html += stage('s-offers', ++n, 'Офферы и оплата', `открыто страниц: ${pages.length} · агент не платит`, `
+      ${pages.length ? `<div class="card"><div class="rows">${pages.map(m => {
+        if (m.pending) return `<div class="row"><div class="k"><span class="spinner"></span></div><div style="color:var(--muted)">Открываю страницу оплаты…</div></div>`;
+        const shot = has(m.dir + '/screenshot.png');
+        return `<div class="row magnet">
+          <div>${shot ? `<a href="${f(m.dir + '/screenshot.png')}" target="_blank"><img src="${f(m.dir + '/screenshot.png')}" loading="lazy"></a>` : '<span class="chip">оплата</span>'}</div>
+          <div><b>${esc(m.title || host(m.final_url || m.url))}</b> <span class="tag">${fmtDate(m.ts)}${m.source ? ` · из ${esc(m.source)}` : ''}</span><br>
+            <a href="${esc(m.final_url || m.url)}" target="_blank" rel="noopener" style="font-size:13px;word-break:break-all">${esc(clean(m.url))}</a>
+            ${list('Цены', m.prices)}${list('Рассрочка', m.installments)}${list('Сроки', m.deadlines)}${list('Банки', m.banks)}
+            ${m.error ? `<div class="tag" style="color:var(--err)">${esc(m.error)}</div>` : ''}
+            <div class="actions" style="margin:8px 0 0">${has(m.dir + '/page.html') ? `<a class="btn" href="${dl(m.dir + '/page.html')}">⬇️ HTML</a>` : ''}</div>
+          </div></div>`;
+      }).join('')}</div></div>` : ''}
+      ${rest.length ? `<div class="subhead">Ещё ссылки оплаты (не открывались — повтор тарифа или больше 10 на разведку)</div>
+      <div class="card"><div class="rows">${rest.map(o => `
         <div class="row"><div class="k">${fmtDate(o.ts)}</div>
           <div><span style="word-break:break-all;font-size:13px">${esc(clean(o.url))}</span>
           ${o.source ? `<div class="tag">из ${esc(o.source)}</div>` : ''}</div></div>`).join('')}
-      </div></div>`);
+      </div></div>` : ''}`);
+  }
+
+  html += `<div class="actions" style="margin:4px 0 18px"><button onclick="joinWebinar()">🎥 Зайти на эфир по ссылке</button>
+    <span class="tag">например, личная ссылка Zoom из письма после ручной регистрации</span></div>`;
+
+  // Подключённые банки и платёжные сервисы школы — перед хронологией (важно: собирать всегда)
+  if (d.banks?.length) {
+    const KINDS = {'банк': '🏦', 'рассрочка': '🧩', 'платёжный сервис': '💳', 'СБП': '⚡'};
+    html += `<section class="stage" id="s-banks"><div class="stage-head"><h2>Подключённые банки</h2>
+      <span class="tag">по страницам оплаты и лендингу</span></div><div class="card"><div class="rows">${d.banks.map(b => `
+      <div class="row"><div class="k">${KINDS[b.kind] || ''} ${esc(b.kind)}</div>
+        <div><b>${esc(b.name)}</b><div class="tag">где видно: ${b.where.map(esc).join(' · ')}</div></div></div>`).join('')}
+    </div></div></section>`;
   }
 
   // Хронология — в самом конце
