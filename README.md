@@ -21,7 +21,7 @@
 
 ## Как поставить
 
-Пошаговая методичка с картинками — **[INSTALL.html](INSTALL.html)** (скачайте и откройте в браузере).
+Простая инструкция — **[INSTALL.pdf](INSTALL.pdf)** (или [INSTALL.html](INSTALL.html) с кнопкой «Скопировать»).
 
 1. Установить [Claude Code](https://claude.com/claude-code).
 2. Положить скилл к себе:
